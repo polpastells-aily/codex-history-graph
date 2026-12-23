@@ -8,7 +8,7 @@ const run=promisify(execFile);
 const src=fileURLToPath(new URL('../native/',import.meta.url));
 let building;
 async function compile(dir) {
-  if(process.platform!=='darwin')throw Error('悬浮窗需要 macOS');
+  if(process.platform!=='darwin')throw Error('The floating window requires macOS');
   const app=join(dir,'History Graph.app'), bin=join(app,'Contents/MacOS'), target=join(bin,'HistoryGraph');
   // The host may refresh its plugin cache while swiftc is running. Build from
   // immutable input bytes and reuse the signed result across timestamp changes.

@@ -1,9 +1,20 @@
 import AppKit
+import ApplicationServices
 import WebKit
 import Carbon.HIToolbox
 
 private let defaults = UserDefaults.standard
 private let codexID = "com.openai.codex"
+private let toggleHotKeyID = EventHotKeyID(signature:0x48475250,id:1)
+
+private func isToggleHotKey(_ event: EventRef?) -> Bool {
+    guard let event else { return false }
+    var id = EventHotKeyID()
+    let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                                   EventParamType(typeEventHotKeyID), nil,
+                                   MemoryLayout<EventHotKeyID>.size, nil, &id)
+    return status == noErr && id.signature == toggleHotKeyID.signature && id.id == toggleHotKeyID.id
+}
 private let home = Bundle.main.bundleURL.deletingLastPathComponent()
 private func dictionary(_ name: String) -> [String: Any]? {
     guard let data = try? Data(contentsOf: home.appendingPathComponent(name)),
@@ -21,28 +32,35 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
     var request = ""
     var port: Int?
     var wanted = true
+    var selectionTimer: Timer?
+    var accessibilityObserver: AXObserver?
+    var observedProcess: pid_t?
+    var observedWindow: AXUIElement?
+    var lastSelection: [String] = []
     var snapTask: DispatchWorkItem?
     var onlyCodex: Bool { defaults.bool(forKey: "focus") }
     var pinned: Bool { defaults.bool(forKey: "pinned") }
+    var panelLevel: NSWindow.Level { pinned || onlyCodex ? .floating : .normal }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: ["pinned":true,"snap":true])
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName:"point.3.connected.trianglepath.dotted",accessibilityDescription:"对话图谱") ?? NSImage(systemSymbolName:"arrow.triangle.branch",accessibilityDescription:"对话图谱")
+        status.button?.image = NSImage(systemSymbolName:"point.3.connected.trianglepath.dotted",accessibilityDescription:"History Graph") ?? NSImage(systemSymbolName:"arrow.triangle.branch",accessibilityDescription:"History Graph")
         status.button?.target = self
         status.button?.action = #selector(statusAction)
         status.button?.sendAction(on: [.leftMouseUp,.rightMouseUp])
         let rect = NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1200,height:800)
-        panel = Panel(contentRect:NSRect(x:rect.maxX-356,y:rect.midY-300,width:336,height:min(600,rect.height-48)),styleMask:[.titled,.closable,.resizable,.utilityWindow],backing:.buffered,defer:false)
-        panel.title = "对话图谱"
+        let width = min(560, rect.width - 40)
+        panel = Panel(contentRect:NSRect(x:rect.maxX-width-20,y:rect.midY-300,width:width,height:min(600,rect.height-48)),styleMask:[.titled,.closable,.resizable,.utilityWindow,.nonactivatingPanel],backing:.buffered,defer:false)
+        panel.title = "History Graph"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+        panel.collectionBehavior = [.moveToActiveSpace,.fullScreenAuxiliary]
         panel.minSize = NSSize(width:234,height:260)
-        panel.setFrameAutosaveName("HistoryGraph03")
+        panel.setFrameAutosaveName("HistoryGraph04")
         panel.delegate = self
         let config = WKWebViewConfiguration()
         config.userContentController.add(self,name:"historyPanel")
@@ -51,17 +69,98 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
         panel.contentView = view
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(focusChanged),name:NSWorkspace.didActivateApplicationNotification,object:nil)
         installShortcut()
+        selectionTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
+            self?.followConversation()
+        }
         show()
     }
+    @objc func enableFollowing() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        lastSelection = []
+        followConversation()
+    }
+
+    func observeCodex(_ app: NSRunningApplication) {
+        if observedProcess == app.processIdentifier {return}
+        if let observer = accessibilityObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.defaultMode)
+        }
+        accessibilityObserver = nil
+        observedProcess = nil
+        observedWindow = nil
+        var observer: AXObserver?
+        let status = AXObserverCreate(app.processIdentifier, { _,_,_,context in
+            guard let context else {return}
+            Unmanaged<Controller>.fromOpaque(context).takeUnretainedValue().followConversation()
+        }, &observer)
+        guard status == .success, let observer else {return}
+        let application = AXUIElementCreateApplication(app.processIdentifier)
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(observer,application,kAXFocusedWindowChangedNotification as CFString,context)
+        AXObserverAddNotification(observer,application,kAXFocusedUIElementChangedNotification as CFString,context)
+        CFRunLoopAddSource(CFRunLoopGetMain(),AXObserverGetRunLoopSource(observer),.defaultMode)
+        accessibilityObserver = observer
+        observedProcess = app.processIdentifier
+    }
+
+    func observeWindow(_ window: AXUIElement) {
+        guard let observer = accessibilityObserver else {return}
+        if let old = observedWindow {
+            if CFEqual(old,window) {return}
+            AXObserverRemoveNotification(observer,old,kAXTitleChangedNotification as CFString)
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(observer,window,kAXTitleChangedNotification as CFString,context)
+        observedWindow = window
+    }
+
+    func followConversation() {
+        guard panel.isVisible, AXIsProcessTrusted(),
+              let front = NSWorkspace.shared.frontmostApplication else {return}
+        let app: NSRunningApplication
+        if front.bundleIdentifier == codexID {
+            app = front
+        } else if front.bundleIdentifier == Bundle.main.bundleIdentifier,
+                  let codex = NSRunningApplication.runningApplications(withBundleIdentifier:codexID).first {
+            app = codex
+        } else {
+            return
+        }
+        observeCodex(app)
+        let application = AXUIElementCreateApplication(app.processIdentifier)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
+        let window = value as! AXUIElement
+        observeWindow(window)
+        func stringAttribute(_ attribute: String) -> String {
+            var result: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, attribute as CFString, &result)
+            return result as? String ?? (result as? URL)?.absoluteString ?? ""
+        }
+        let document = stringAttribute(kAXDocumentAttribute)
+        let id = document.range(of: #"(?<=/threads/)[0-9a-fA-F-]{36}(?=$|[/?#])"#, options: .regularExpression)
+            .map { String(document[$0]).lowercased() } ?? ""
+        let title = stringAttribute(kAXTitleAttribute)
+        let selection = [id, title]
+        guard selection != lastSelection, !id.isEmpty || !title.isEmpty else { return }
+        guard let data = try? JSONEncoder().encode(selection),
+              let json = String(data: data, encoding: .utf8) else { return }
+        view.evaluateJavaScript("window.followCodexConversation?.(...\(json))") { [weak self] result, _ in
+            if result as? Bool == true { self?.lastSelection = selection }
+        }
+    }
+
     func installShortcut() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _,_,_ in
+        InstallEventHandler(GetApplicationEventTarget(), { _,event,_ in
+            guard isToggleHotKey(event) else {return OSStatus(eventNotHandledErr)}
             DispatchQueue.main.async { (NSApp.delegate as? Controller)?.toggle() }
             return noErr
         },1,&type,nil,nil)
-        let id = EventHotKeyID(signature:0x48475250,id:1)
-        let result = RegisterEventHotKey(UInt32(kVK_ANSI_G),UInt32(cmdKey | optionKey),id,GetApplicationEventTarget(),0,&hotkey)
-        status.button?.toolTip = result == noErr ? "对话图谱  ⌥⌘G · 右键设置" : "对话图谱 · 快捷键被占用，右键设置"
+        let result = RegisterEventHotKey(UInt32(kVK_ANSI_G),UInt32(cmdKey | optionKey),toggleHotKeyID,GetApplicationEventTarget(),0,&hotkey)
+        status.button?.toolTip = result == noErr ? "History Graph  ⌥⌘G · Right-click for settings" : "History Graph · Shortcut unavailable. Right-click for settings."
     }
     func loadRequest() {
         guard let server = dictionary("server.json"),let raw = server["url"] as? String,
@@ -69,6 +168,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
         let data = dictionary("panel.json") ?? [:]
         let stamp = (data["stamp"] as? String ?? "") + raw
         if request == stamp { return }
+        lastSelection = []
         request = stamp
         port = url.port
         url.queryItems = ["thread","node","scope"].compactMap { key in
@@ -88,9 +188,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
     func show(){
         wanted = true
         loadRequest()
-        panel.level = pinned ? .floating : .normal
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        panel.level = panelLevel
+        panel.orderFrontRegardless()
         update()
     }
     @objc func hide(){wanted=false;panel.orderOut(nil)}
@@ -103,16 +202,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
     @objc func statusAction(){
         if NSApp.currentEvent?.type != .rightMouseUp {toggle();return}
         let menu = NSMenu()
-        let items = [("显示或隐藏图谱",#selector(toggle),false),("始终置顶",#selector(pin),pinned),("仅在 Codex 前台显示",#selector(focus),onlyCodex),("贴近窗口时吸附",#selector(snap),defaults.bool(forKey:"snap")),("退出悬浮窗",#selector(quit),false)]
+        let items = [("Toggle History Graph",#selector(toggle),false),("Always on top",#selector(pin),pinned),("Show only when Codex is active",#selector(focus),onlyCodex),("Snap to nearby windows",#selector(snap),defaults.bool(forKey:"snap")),("Zoom window",#selector(zoomWindow),false),("Follow Codex conversations",#selector(enableFollowing),AXIsProcessTrusted()),("Quit floating window",#selector(quit),false)]
         for (title,action,on) in items {
             let item=menu.addItem(withTitle:title,action:action,keyEquivalent:"")
             item.target=self;item.state=on ? .on : .off
         }
         status.menu=menu;status.button?.performClick(nil);status.menu=nil
     }
-    @objc func pin(){defaults.set(!pinned,forKey:"pinned");panel.level=pinned ? .floating : .normal;update()}
-    @objc func focus(){defaults.set(!onlyCodex,forKey:"focus");focusChanged();update()}
+    @objc func pin(){defaults.set(!pinned,forKey:"pinned");panel.level=panelLevel;update()}
+    @objc func focus(){defaults.set(!onlyCodex,forKey:"focus");panel.level=panelLevel;focusChanged();update()}
     @objc func snap(){defaults.set(!defaults.bool(forKey:"snap"),forKey:"snap");update()}
+    @objc func zoomWindow(){panel.zoom(nil)}
     @objc func quit(){NSApp.terminate(nil)}
     func windowDidMove(_ notification: Notification) {
         snapTask?.cancel()
@@ -140,9 +240,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
         case "pin":pin()
         case "focus":focus()
         case "snap":snap()
+        case "zoomWindow":zoomWindow()
         case "hide":hide()
         case "quit":quit()
         case "ready":update()
+        case "follow":enableFollowing()
         default:break
         }
     }
