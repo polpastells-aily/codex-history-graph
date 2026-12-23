@@ -1,6 +1,6 @@
 const parts=path=>(path||'').split(/[\\/]/).filter(Boolean);
 export const projectKey=t=>t?.projectName && t.projectId?'project:'+t.projectId:'dir:'+(t?.cwd||'');
-const projectLabel=t=>t.projectName || parts(t.cwd).at(-1) || '其他会话';
+const projectLabel=t=>t.projectName || parts(t.cwd).at(-1) || 'Other conversations';
 
 // Project grouping is structural only. It never creates context edges.
 export function overview(threads) {

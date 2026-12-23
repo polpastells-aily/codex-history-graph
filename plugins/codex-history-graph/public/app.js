@@ -2,14 +2,14 @@ import {createPinboard} from './pins.js';
 import {layout,edgePath,titleFor,findText} from './layout.js';
 
 import {overview,overviewLayout,groupPath,projectKey,searchCatalog} from './overview.js';
-const embedded=window.graphBridge;
 const panel=window.webkit?.messageHandlers?.historyPanel;
 const request=new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 const view = $('view'), world = $('world'), menu = $('menu'), dialog = $('dialog'), content = $('content');
-const token = embedded || location.hash.slice(1) || sessionStorage.getItem('map-key');
-if(token && !embedded) {
+const token = location.hash.slice(1) || sessionStorage.getItem('map-key') || localStorage.getItem('map-key');
+if(token) {
   sessionStorage.setItem('map-key', token);
+  localStorage.setItem('map-key', token);
   history.replaceState(null,'',location.pathname + location.search);
 }
 const make = (tag,text,cls) => {
@@ -22,7 +22,7 @@ const button = (label,fn,cls) => {
   const b=make('button',label,cls); b.type='button';
   b.onclick=()=>Promise.resolve().then(fn).catch(fail); return b;
 };
-let catalog=[],lastNode,observed=0,lastSwitch=0,loadedStamp='',loadingMap=false;
+let catalog=[],lastNode,observed=0,loadedStamp='',loadingMap=false;
 const projectFolds=new Set();
 const isMap=()=>!!graph?.overview;
 const treeViews=new Map();
@@ -42,10 +42,9 @@ const tip=()=>graph.pending?.[thread] || graph.threadTips[thread];
 const current=()=>graph.threads.find(t=>t.id===thread);
 const short=s=>s.replace(/\s+/g,' ').trim();
 async function api(path,data) {
-  if(embedded)return embedded(path,data);
   const res=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:{'X-Graph-Token':token||'','Content-Type':'application/json'},body:JSON.stringify(data)});
   const value=await res.json();
-  if(!res.ok) throw new Error(value.error || '请求未完成');
+  if(!res.ok) throw new Error(value.error || 'Request failed');
   return value;
 }
 let pinVersion=0;
@@ -83,7 +82,7 @@ async function visitPin(pin,open){
     if(!graph||isMap()||thread!==pin.threadId||!nodeById(pin.id))await load(pin.threadId);
     const n=nodeById(pin.id);
     if(!n || thread!==pin.threadId || n.turnId!==pin.turnId){
-      toast('原节点已变化，请刷新图谱');return;
+      toast('This turn has changed. Refresh the graph.');return;
     }
     if(!tree.positions.has(n.id)){
       for(let p=tree.parents.get(n.id);p;p=tree.parents.get(p))collapsed.delete(p);
@@ -97,14 +96,14 @@ async function visitPin(pin,open){
   }finally{loadingMap=false}
 }
 function editTitle(n){
-  rename('节点标题',n.label||titleFor(n),async label=>{
+  rename('Turn title',n.label||titleFor(n),async label=>{
     await api('label',{id:n.id,label});
     await syncIndex();
   });
 }
 function togglePins(){
   clearMenu();
-  if(!pins.count){toast('右键问答节点，选择「钉在顶部」');return}
+  if(!pins.count){toast('Right-click a turn and choose Pin to top.');return}
   return pins.toggle();
 }
 function toast(text,action,fn,ttl=4000) {
@@ -114,10 +113,10 @@ function toast(text,action,fn,ttl=4000) {
   box.hidden=false;
   if(ttl)noticeTimer=setTimeout(()=>box.hidden=true,ttl);
 }
-function fail(error) { toast(error.message || '操作未完成，请重试',null,null,6400); }
+function fail(error) { toast(error.message || 'Action failed. Try again.',null,null,6400); }
 function empty(message) {
   const box=$('empty');box.hidden=false;box.replaceChildren(document.createTextNode(message));
-  if(token) box.append(button('选择会话',()=>picker()));
+  if(token) box.append(button('Choose a conversation',()=>picker()));
 }
 function position(box,x,y) {
   box.hidden=false;
@@ -134,16 +133,16 @@ function hover(node,el,pinned=false){
     if(pinned){
       const t=catalog.find(t=>t.id===node.threadId);
       const project=t?.projectName || t?.cwd?.split(/[\\/]/).filter(Boolean).at(-1);
-      box.replaceChildren(make('small',[project,t?.name,node.index?'第 '+node.index+' 轮':''].filter(Boolean).join(' · ')));
-      box.append(make('strong',short(node.user||'').slice(0,120)||node.label||'节点暂不可用'));
+      box.replaceChildren(make('small',[project,t?.name,node.index?'Turn '+node.index:''].filter(Boolean).join(' · ')));
+      box.append(make('strong',short(node.user||'').slice(0,120)||node.label||'Turn unavailable'));
       if(node.preview)box.append(make('p',short(node.preview)));
     }else if(isMap()){
       box.replaceChildren(make('strong',node.label));
-      box.append(make('p',node.project?(node.path || '其他会话'):(node.session.cwd || '')));
+      box.append(make('p',node.project?(node.path || 'Other conversations'):(node.session.cwd || '')));
     }else if(node.pending){
-      box.replaceChildren(make('strong',node.threadName),make('p','从第 '+node.index+' 轮分支 · 在 Codex 中追问'));
+      box.replaceChildren(make('strong',node.threadName),make('p','Forked at turn '+node.index+' · Continue in Codex'));
     }else{
-    box.replaceChildren(make('small','第 '+node.index+' 轮 · '+node.threadName.slice(0,36)));
+    box.replaceChildren(make('small','Turn '+node.index+' · '+node.threadName.slice(0,36)));
     box.append(make('strong',short(node.user).slice(0,96) || titleFor(node)));
     if(node.preview) box.append(make('p',short(node.preview)));
     const result=checks.get(key(node));
@@ -170,13 +169,6 @@ function fit(focus=false){
 }
 function zoomTo(next,x=innerWidth/2,y=view.offsetTop+view.clientHeight/2) {
   if(!graph || loadingMap)return;
-  if(performance.now()-lastSwitch<460 && lastSwitch)return;
-  if(!isMap() && graph?.threads.length===1 && next<.59 && next<transform.z && catalog.length){showAll();return}
-  if(isMap() && next>1.37 && next>transform.z){
-    const point=document.elementFromPoint(x,y)?.closest('button.session');
-    const target=point?.dataset.session || (catalog.some(t=>t.id===selected)?selected:thread);
-    if(target){expand(target).catch(fail);return}
-  }
   y-=view.offsetTop;
   const z=Math.max(isMap() ? .24 : .12,Math.min(3.5,next)), ratio=z/transform.z;
   transform={x:x-(x-transform.x)*ratio,y:y-(y-transform.y)*ratio,z};apply();
@@ -202,7 +194,7 @@ function draw(){
   elements.clear();paths.length=0;
   $('wires').replaceChildren();$('nodes').replaceChildren();
   $('empty').hidden=true;
-  if(!tree.positions.size){empty(isMap()?'暂无活动会话':'这段对话还没有问答。');return}
+  if(!tree.positions.size){empty(isMap()?'No active conversations':'This conversation has no turns yet.');return}
   for(const e of graph.edges){
     const a=tree.positions.get(e.from),b=tree.positions.get(e.to); if(!a||!b)continue;
     const path=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -210,20 +202,28 @@ function draw(){
     $('wires').append(path);paths.push([e,path]);
   }
   const byId=new Map(graph.nodes.map(n=>[n.id,n]));
+  const threadNames=new Map((graph.threads || []).map(t=>[t.id,t.name]));
   for(const [id,p] of tree.positions){
     const n=byId.get(id),el=make('button',undefined,'turn');
     el.style.left=p.x+'px';el.style.top=p.y+'px';el.style.width=p.w+'px';
-    el.setAttribute('aria-label',isMap()?(n.project?'项目，':'会话，')+n.label:'第 '+n.index+' 轮，'+titleFor(n));
+    el.setAttribute('aria-label',isMap()?(n.project?'Project, ':'Conversation, ')+n.label:'Turn '+n.index+', '+titleFor(n));
     if(isMap()){
       el.classList.add(n.project?'project':'session');
       if(n.session)el.dataset.session=n.id;
     }
     if(n.pending){
       el.classList.add('pending');
-      el.setAttribute('aria-label','待追问，'+n.threadName);
+      el.setAttribute('aria-label','Awaiting follow-up, '+n.threadName);
     }
     if(n.status==='inProgress')el.classList.add('generating');
     el.classList.toggle('starred',!!n.favorite);el.classList.toggle('folded',(isMap()?projectFolds:collapsed).has(id));
+    if(!isMap() && tree.branchStarts.has(n.id)){
+      const name=threadNames.get(n.threadId) || n.threadName;
+      if(name){
+        el.append(make('span',name,'branch-label'));
+        el.setAttribute('aria-label',name+', '+(n.pending ? 'Awaiting follow-up' : 'Turn '+n.index+', '+titleFor(n)));
+      }
+    }
     el.append(make('i',undefined,'dot'),make('span',titleFor(n),'name'));
     if(n.project)el.append(make('small',String(n.count)));
     el.onclick=evt=>{if(!moved || evt.detail===0) select(n).catch(fail)};
@@ -239,8 +239,8 @@ function draw(){
   markSelection();apply();
 }
 function checkLabel(result){
-  if(result.status==='changed')return '文件有变化 · '+(result.recordedChanges?.length||0)+' 条后续记录，'+(result.changes?.length||0)+' 处指纹变化';
-  return result.status==='consistent'?'已检查文件一致':'文件状态待确认';
+  if(result.status==='changed')return 'Files changed · '+(result.recordedChanges?.length||0)+' recorded entries, '+(result.changes?.length||0)+' fingerprint changes';
+  return result.status==='consistent'?'Checked files match':'File status unknown';
 }
 function flag(node){
   const el=elements.get(node.id);if(!el)return;
@@ -255,7 +255,7 @@ async function check(node,show=false){
   if(run!==currentCheck || !graph || !nodeById(node.id))return;
   checks.set(cacheKey,r);flag(node);
   if(show)showFiles(r);
-  else if(r.status==='changed' && selected===node.id)toast('此后文件有变化','查看',()=>showFiles(r),5200);
+  else if(r.status==='changed' && selected===node.id)toast('Files changed after this turn','View',()=>showFiles(r),5200);
 }
 function modal(title,...children){
   clearMenu();dialog.querySelector('h2').textContent=title;content.replaceChildren(...children);
@@ -263,26 +263,26 @@ function modal(title,...children){
 }
 function showFiles(r){
   const items=[make('p',r.message),make('small',r.cwd||'')];
-  for(const [label,values] of [['此后记录的文件变更',r.recordedChanges],['相对文件指纹的变化',r.changes]]){
+  for(const [label,values] of [['File changes recorded after this turn',r.recordedChanges],['Changes since the fingerprint baseline',r.changes]]){
     if(!values?.length)continue;
     const list=make('ul');for(const f of values)list.append(make('li',(typeof f.kind==='string'?f.kind+' · ':'')+f.path));
     items.push(make('p',label),list);
   }
-  if(r.opaqueCommands)items.push(make('p','部分工具操作可能未列出文件变化。','muted'));
-  if(r.skipped?.length)items.push(make('p','未检查 '+r.skipped.length+' 项。','muted'));
+  if(r.opaqueCommands)items.push(make('p','Some tool actions may omit file changes.','muted'));
+  if(r.skipped?.length)items.push(make('p',r.skipped.length+' entries skipped.','muted'));
   modal(checkLabel(r),...items);
 }
 async function copyPhrase(n) {
   const phrase=findText(n,graph);
-  try {await navigator.clipboard.writeText(phrase);toast('已复制，在聊天区按 ⌘F 粘贴查找')}
-  catch {const input=make('input');input.readOnly=true;input.value=phrase;modal('复制后在聊天区按 ⌘F 查找',input);input.select()}
+  try {await navigator.clipboard.writeText(phrase);toast('Copied. Press ⌘F in the chat and paste to search.')}
+  catch {const input=make('input');input.readOnly=true;input.value=phrase;modal('Copy this text and press ⌘F in the chat',input);input.select()}
 }
 async function native(id,node){
   if(demo)return;
   try {return (await api('open',{threadId:id,node})).confirmed}
   catch(error){
-    const a=make('a','在 Codex 打开会话');a.href='codex://threads/'+encodeURIComponent(id);
-    modal('打开会话',make('p',error.message),a);
+    const a=make('a','Open conversation in Codex');a.href='codex://threads/'+encodeURIComponent(id);
+    modal('Open conversation',make('p',error.message),a);
   }
 }
 function saveView(){
@@ -299,10 +299,9 @@ function showAll(){
   saveView();
   if(!isMap()){lastNode=selected;selected=thread}
   projectFolds.delete(projectKey(catalog.find(t=>t.id===thread)));
-  lastSwitch=performance.now();
   currentCheck++;serial++;clearTimeout(keyboardTimer);linkFrom=null;clearMenu();$('toast').hidden=true;
   graph=overview(catalog);
-  document.title='全部会话 · 对话图谱';
+  document.title='All conversations · History Graph';
   remember();draw();fit(true);
 }
 async function expand(id,node){
@@ -312,8 +311,7 @@ async function expand(id,node){
     const target=node || (isMap() && id===thread ? lastNode : null);
     await load(id);
     if(target && graph?.memberships?.[target]?.includes(id)){selected=target;markSelection();reveal(target)}
-    lastSwitch=performance.now();
-  }finally{loadingMap=false}
+    }finally{loadingMap=false}
 }
 async function select(n){
   if(n.project){
@@ -323,7 +321,7 @@ async function select(n){
   }
   if(n.session){clearMenu();await expand(n.id);return}
   clearMenu();
-  if(linkFrom && n.pending){toast("请选择已有问答节点");return}
+  if(linkFrom && n.pending){toast("Select an existing turn");return}
   if(linkFrom){
     const from=linkFrom;linkFrom=null;$('toast').hidden=true;
     if(from===n.id)return;
@@ -333,19 +331,18 @@ async function select(n){
   clearTimeout(keyboardTimer);
   serial++;
   selected=n.id;thread=id;markSelection();remember();
-  document.title='对话图谱 · '+(current()?.name || '');
+  document.title='History Graph · '+(current()?.name || '');
   currentCheck++;
   $('toast').hidden=true;
   const historical=!n.pending && selected!==graph.threadTips[id];
   if(historical){
     check(n).catch(fail);
-    if(n.user)toast('可在聊天中用 ⌘F 查找这轮提问','复制片段',()=>copyPhrase(n),5200);
+    if(n.user)toast('Press ⌘F in the chat to find this prompt','Copy excerpt',()=>copyPhrase(n),5200);
   }
   const confirmed=await native(id,n.id);
-  if(n.pending&&!demo&&!confirmed)toast('请在 Codex 分支里追问','打开已有分支',()=>native(id,n.id),6500);
+  if(n.pending&&!demo&&!confirmed)toast('Continue in the Codex branch','Open branch',()=>native(id,n.id),6500);
 }
 function remember(){
-  if(embedded)return;
   const url=new URL(location.href);
   if(thread)url.searchParams.set('thread',thread);else url.searchParams.delete('thread');
   url.searchParams.delete('node');
@@ -355,8 +352,8 @@ function remember(){
 async function load(id,retain=false,incremental=false){
   const run=++serial;
   const next=await api('graph?threadId='+encodeURIComponent(id)+(incremental?'&incremental=1':''));
-  if(run!==serial || (retain && id!==thread))return;
-  if(retain && JSON.stringify(next)===JSON.stringify(graph)){loadedStamp=stamp(id);return}
+  if(run!==serial || (retain && id!==thread))return false;
+  if(retain && JSON.stringify(next)===JSON.stringify(graph)){loadedStamp=stamp(id);return true}
   const same=!!next.rootId && graph?.rootId===next.rootId;
   const follow=retain && selected===tip() && tip()!==(next.pending?.[id]||next.threadTips[id]);
   const anchor=same && tree.positions.get(selected);
@@ -371,7 +368,7 @@ async function load(id,retain=false,incremental=false){
   }
   if(!retain){linkFrom=null;clearMenu();currentCheck++}
   graph=next;thread=id;loadedStamp=stamp(id);remember();
-  document.title='对话图谱 · '+(current()?.name || '');
+  document.title='History Graph · '+(current()?.name || '');
   if(!retain||follow||!nodeById(selected))selected=tip()||graph.nodes.at(-1)?.id;
   if(!retain && collapsed.size){
     const parents=new Map(graph.edges.filter(e=>e.type!=='reference').map(e=>[e.to,e.from]));
@@ -386,6 +383,7 @@ async function load(id,retain=false,incremental=false){
     apply();
   }else if(!retain||follow)reveal(selected);
   if(!retain&&graph.warnings.length)toast(graph.warnings[0]);
+  return true;
 }
 async function refresh(){
   if(isMap()){await syncIndex(true);showAll()}
@@ -403,46 +401,46 @@ function showMenu(x,y,entries){
   position(menu,x,y);
 }
 function rename(title,value,save){
-  const input=make('input');input.maxLength=100;input.value=value;input.placeholder='留空恢复默认标题';
-  if(title==='会话名称')input.placeholder='输入会话名称';
-  const submit=button('保存',async()=>{await save(input.value.trim());dialog.close();await refresh()},'action primary');
+  const input=make('input');input.maxLength=100;input.value=value;input.placeholder='Leave blank to restore the default title';
+  if(title==='Conversation name')input.placeholder='Enter a conversation name';
+  const submit=button('Save',async()=>{await save(input.value.trim());dialog.close();await refresh()},'action primary');
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click()};
   modal(title,input,submit);input.select();
 }
 async function fork(n,requestId=crypto.randomUUID()){
   if(busy)return;
   const parent=source(n);busy=true;
-  toast('正在创建分支…');
+  toast('Creating branch…');
   try{
     let result;
     try{result=await api('fork',{threadId:parent,turnId:n.turnId,requestId})}
-    catch(error){toast(error.message,'重试',()=>fork(n,requestId),9000);return}
+    catch(error){toast(error.message,'Retry',()=>fork(n,requestId),9000);return}
     const id=result.threadId;
     await syncIndex(true).catch(()=>{});
     if(!result.verified){
-      modal('分支已创建',make('p',result.warning),
-        button('重新核验',async()=>{
+      modal('Branch created',make('p',result.warning),
+        button('Verify again',async()=>{
           const check=await api('verify',{threadId:id}).catch(error=>{
             content.querySelector('p').textContent=error.message;return null;
           });
           if(!check)return;
           dialog.close();await load(id);const confirmed=await native(id);
-          if(!confirmed&&!demo)toast(check.warning||'已核验，请确认聊天已切换','打开已有分支',()=>native(id),9000);
-        },'action'),button('打开已有分支',()=>{dialog.close();return native(id)},'action'));
+          if(!confirmed&&!demo)toast(check.warning||'Branch verified. Check that Codex switched chats.','Open branch',()=>native(id),9000);
+        },'action'),button('Open branch',()=>{dialog.close();return native(id)},'action'));
       return;
     }
     const confirmed=await native(id);
     try{await load(id)}catch{
-      toast('分支已创建，图谱尚未更新','打开已有分支',()=>native(id),10000);return;
+      toast('Branch created. Graph update pending.','Open branch',()=>native(id),10000);return;
     }
-    if(demo)toast('演示分支已创建');
-    else if(!confirmed)toast(result.warning||'分支已创建，请确认聊天已切换','打开已有分支',()=>native(id),9000);
-    else toast(result.warning||'已打开新分支');
+    if(demo)toast('Demo branch created');
+    else if(!confirmed)toast(result.warning||'Branch created. Check that Codex switched chats.','Open branch',()=>native(id),9000);
+    else toast(result.warning||'Opened new branch');
   }finally{busy=false}
 }
 async function repairProjects(){
   const plan=await api('repairs');
-  if(!plan.items.length){toast(plan.skipped?'部分会话无法核对，请稍后重试':'没有待修复的分支');return}
+  if(!plan.items.length){toast(plan.skipped?'Some conversations could not be checked. Try again later.':'No branches need repair');return}
   const list=make('div'),chosen=new Set();
   for(const item of plan.items){
     const row=make('label',undefined,'repair'),box=make('input'),text=make('span',item.name+' → '+(item.projectName||item.projectId));
@@ -450,84 +448,84 @@ async function repairProjects(){
     box.onchange=()=>{
       if(box.checked)chosen.add(item.id);else chosen.delete(item.id);
       submit.disabled=!chosen.size;
-      submit.textContent=chosen.size?'确认修复 '+chosen.size+' 条':'请选择分支';
+      submit.textContent=chosen.size?'Confirm repair ('+chosen.size+')':'Select branches';
     };
-    text.append(make('small','来自 '+item.parentName+(item.inferred?' · 唯一根目录匹配':' · 沿用原项目')));
+    text.append(make('small','From '+item.parentName+(item.inferred?' · Unique root match':' · Use parent project')));
     row.append(box,text);list.append(row);
   }
-  const submit=button('请选择分支',async()=>{
+  const submit=button('Select branches',async()=>{
     submit.disabled=true;
     try{
       const result=await api('repair',{token:plan.token,ids:[...chosen]});
       dialog.close();await syncIndex(true);await refresh();
-      toast('已修复 '+result.updated+' 条，跳过 '+result.skipped+' 条');
+      toast('Repaired '+result.updated+', skipped '+result.skipped);
     }catch(error){dialog.close();fail(error)}
   },'action primary');
   submit.disabled=true;
-  modal('修复分支项目归属',make('p','只修改勾选的 Codex 会话。'),list,submit);
+  modal('Repair branch projects',make('p','Only selected Codex conversations will change.'),list,submit);
 }
 function archive(t){
   const archived=!t.archived;
-  modal(archived?'归档这条会话？':'恢复这条会话？',make('p',t.name),
-    button(archived?'归档':'恢复',async()=>{
+  modal(archived?'Archive this conversation?':'Restore this conversation?',make('p',t.name),
+    button(archived?'Archive':'Restore',async()=>{
       await api('archive',{threadId:t.id,archived});dialog.close();
       if(isMap()){if(t.id===thread)thread=null;await refresh();return}
       await syncIndex(true);
       if(archived&&t.id===thread){
         const res=await api('threads');
         if(res.threads.length)await load(res.threads[0].id);
-        else {thread=null;graph=null;$('nodes').replaceChildren();$('wires').replaceChildren();empty('暂无活动会话')}
+        else {thread=null;graph=null;$('nodes').replaceChildren();$('wires').replaceChildren();empty('No active conversations')}
       }else await refresh();
     },'action primary'));
 }
 function nodeMenu(n,x,y){
   if(isMap()){
     const t=n.session;
-    const actions=n.project?[[projectFolds.has(n.id)?'展开项目':'折叠项目',()=>select(n)]]:[
-      ['展开对话',()=>expand(n.id)],['在 Codex 中打开',()=>native(n.id)],null,
-      ['重命名会话',()=>rename('会话名称',t.name,name=>api('rename',{threadId:t.id,name}))],
-      ['归档会话',()=>archive(t)]];
+    const actions=n.project?[[projectFolds.has(n.id)?'Expand project':'Collapse project',()=>select(n)]]:[
+      ['Expand conversation',()=>expand(n.id)],['Open in Codex',()=>native(n.id)],null,
+      ['Rename conversation',()=>rename('Conversation name',t.name,name=>api('rename',{threadId:t.id,name}))],
+      ['Archive conversation',()=>archive(t)]];
     showMenu(x,y,[...actions,null,...windowActions()]);return;
   }
   const id=source(n),t=graph.threads.find(t=>t.id===id);
   if(n.pending){
-    showMenu(x,y,[['打开已有分支',()=>select(n)],
-      ['重命名会话',()=>rename('会话名称',t.name,name=>api('rename',{threadId:id,name}))],
-      [t.archived?'恢复会话':'归档会话',()=>archive(t)],null,['全部会话',showAll,'G']]);
+    showMenu(x,y,[['Open branch',()=>select(n)],
+      ['Rename conversation',()=>rename('Conversation name',t.name,name=>api('rename',{threadId:id,name}))],
+      [t.archived?'Restore conversation':'Archive conversation',()=>archive(t)],null,['All conversations',showAll,'G']]);
     return;
   }
   const entries=[
-    ['从这里分支',()=>fork(n),'',busy||n.status!=='completed'||t.archived],
-    ['复制定位片段',()=>copyPhrase(n),'⌘F',!n.user],
-    ['查看文件变化',()=>check(n,true)],null,
-    [n.favorite?'取消收藏':'收藏节点',async()=>{await api('favorite',{id:n.id,enabled:!n.favorite});await refresh()}],
-    [pins.has(n.id)?'取消钉住':'钉在顶部',()=>pins.change({op:pins.has(n.id)?'remove':'add',id:n.id}),'',!catalog.some(item=>item.id===n.threadId)],
-    ['重命名节点',()=>editTitle(n)],
+    ['Fork here',()=>fork(n),'',busy||n.status!=='completed'||t.archived],
+    ['Copy search excerpt',()=>copyPhrase(n),'⌘F',!n.user],
+    ['View file changes',()=>check(n,true)],null,
+    [n.favorite?'Remove favorite':'Favorite turn',async()=>{await api('favorite',{id:n.id,enabled:!n.favorite});await refresh()}],
+    [pins.has(n.id)?'Unpin':'Pin to top',()=>pins.change({op:pins.has(n.id)?'remove':'add',id:n.id}),'',!catalog.some(item=>item.id===n.threadId)],
+    ['Rename turn',()=>editTitle(n)],
   ];
   if(graph.memberships[n.id]?.length>1 && id!==n.threadId)
-    entries.push(['打开原会话',async()=>{await load(n.threadId);await native(n.threadId)}]);
-  if(tree.children.get(n.id)?.length)entries.push([collapsed.has(n.id)?'展开后续':'折叠后续',()=>{
+    entries.push(['Open original conversation',async()=>{await load(n.threadId);await native(n.threadId)}]);
+  if(tree.children.get(n.id)?.length)entries.push([collapsed.has(n.id)?'Expand descendants':'Collapse descendants',()=>{
     const anchor=tree.positions.get(n.id);
     if(collapsed.has(n.id))collapsed.delete(n.id);else collapsed.add(n.id);
     draw();if(!tree.positions.has(selected)){selected=n.id;markSelection()}
     const next=tree.positions.get(n.id);
     transform.y+=(anchor.y-next.y)*transform.z;apply();
   }]);
-  entries.push(['关联到其他节点',()=>{linkFrom=n.id;toast('选择目标节点，按 Esc 取消','取消',()=>{linkFrom=null},0)}]);
+  entries.push(['Link to another turn',()=>{linkFrom=n.id;toast('Select a target turn or press Esc to cancel','Cancel',()=>{linkFrom=null},0)}]);
   for(const edge of graph.edges.filter(e=>e.type==='reference'&&[e.from,e.to].includes(n.id))){
     const other=nodeById(edge.from===n.id?edge.to:edge.from);
-    entries.push(['移除关联 · '+titleFor(other).slice(0,10),async()=>{await api('reference',{...edge,threadId:thread,remove:true});await refresh()}]);
+    entries.push(['Remove link · '+titleFor(other).slice(0,10),async()=>{await api('reference',{...edge,threadId:thread,remove:true});await refresh()}]);
   }
-  entries.push(null,['重命名会话',()=>rename('会话名称',t.name,name=>api('rename',{threadId:id,name}))],
-    [t.archived?'恢复会话':'归档会话',()=>archive(t)],['切换会话',()=>picker()]);
-  entries.push(['全部会话',showAll,'G']);
+  entries.push(null,['Rename conversation',()=>rename('Conversation name',t.name,name=>api('rename',{threadId:id,name}))],
+    [t.archived?'Restore conversation':'Archive conversation',()=>archive(t)],['Switch conversation',()=>picker()]);
+  entries.push(['All conversations',showAll,'G']);
   showMenu(x,y,entries);
 }
 async function picker(archived=false){
-  const field=make('input');field.type='search';field.placeholder='搜索项目、会话或节点';
+  const field=make('input');field.type='search';field.placeholder='Search projects, conversations, or turns';
   const bar=make('div',undefined,'bar'),list=make('div');
-  bar.append(button('最近',()=>picker(false),'action'+(!archived?' active':'')),button('已归档',()=>picker(true),'action'+(archived?' active':'')));
-  modal('切换会话',bar,field,list);field.focus();
+  bar.append(button('Recent',()=>picker(false),'action'+(!archived?' active':'')),button('Archived',()=>picker(true),'action'+(archived?' active':'')));
+  modal('Switch conversation',bar,field,list);field.focus();
   let cursor=null,threads=[];
   function render(){
     list.replaceChildren();
@@ -543,7 +541,7 @@ async function picker(archived=false){
         if(!loaded.includes(node))await load(t.id);
         const target=nodeById(node.id);
         if(!target || !graph.memberships?.[node.id]?.includes(t.id)){
-          toast('找不到这个节点，请刷新图谱');return;
+          toast('Turn missing. Refresh the graph.');return;
         }
         linkFrom=null;
         if(!tree.positions.has(node.id)){
@@ -557,8 +555,8 @@ async function picker(archived=false){
       const detail=node?t.name:project;
       b.append(make('span',label),make('small',detail));b.title=label+' · '+detail;list.append(b);
     }
-    if(cursor)list.append(button('加载更多',page,'action'));
-    if(!list.childElementCount)list.append(make('p','没有找到会话','muted'));
+    if(cursor)list.append(button('Load more',page,'action'));
+    if(!list.childElementCount)list.append(make('p','No conversations found','muted'));
   }
   async function page(){
     const params=new URLSearchParams({archived});if(cursor)params.set('cursor',cursor);
@@ -600,28 +598,45 @@ for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>
 window.addEventListener('blur',()=>{pointers.clear();view.classList.remove('dragging');hideHint()});
 view.addEventListener('wheel',e=>{
   e.preventDefault();clearMenu();
-  const dy=e.deltaY*(e.deltaMode===1?16:1);
-  zoomTo(transform.z*Math.exp(-dy*(e.ctrlKey ? .009 : .002)),e.clientX,e.clientY);
+  const unit=e.deltaMode===1 ? 16 : e.deltaMode===2 ? view.clientHeight : 1;
+  const dy=e.deltaY*unit;
+  if(e.ctrlKey){
+    zoomTo(transform.z*Math.exp(-dy*.009),e.clientX,e.clientY);
+  }else{
+    if(!tree?.positions.size)return;
+    const right=view.clientWidth-32-tree.width*transform.z;
+    const bottom=view.clientHeight-32-tree.height*transform.z;
+    transform.x=Math.max(Math.min(32,right),Math.min(Math.max(32,right),transform.x-e.deltaX*unit));
+    transform.y=Math.max(Math.min(32,bottom),Math.min(Math.max(32,bottom),transform.y-dy));
+    hideHint();
+    apply();
+  }
 },{passive:false});
 view.ondblclick=e=>{if(!e.target.closest('button'))fit()};
+$('zoom-controls').addEventListener('pointerdown',e=>e.stopPropagation());
+$('zoom-out').onclick=()=>zoomTo(transform.z/1.2);
+$('zoom-fit').onclick=()=>fit();
+$('zoom-in').onclick=()=>zoomTo(transform.z*1.2);
 function windowActions(){
   if(demo)return [];
-  if(!panel)return [['在悬浮窗打开',async()=>{
+  if(!panel)return [['Open floating window',async()=>{
     await api('float',{threadId:thread,node:isMap()?lastNode:selected,scope:isMap()?'all':'thread'});
   }]];
   const options=window.panelOptions || {};
   const toggle=(id,title)=>[(options[id]?'✓  ':'')+title,()=>panel.postMessage(id)];
-  return [toggle('pin','始终置顶'),toggle('snap','贴近窗口时吸附'),toggle('focus','仅在 Codex 前台显示'),
-    ['收起悬浮窗',()=>panel.postMessage('hide'),options.shortcut?'⌥⌘G':''],['退出悬浮窗',()=>panel.postMessage('quit')]];
+  return [toggle('pin','Always on top'),toggle('snap','Snap to nearby windows'),toggle('focus','Show only when Codex is active'),
+    ['Zoom window',()=>panel.postMessage('zoomWindow')],
+    ['Follow Codex conversations',()=>panel.postMessage('follow')],
+    ['Hide floating window',()=>panel.postMessage('hide'),options.shortcut?'⌥⌘G':''],['Quit floating window',()=>panel.postMessage('quit')]];
 }
 view.oncontextmenu=e=>{
   e.preventDefault();
   showMenu(e.clientX,e.clientY,[
-    [isMap()?'返回对话':'全部会话',()=>isMap()?expand(thread||catalog[0]?.id):showAll(),'G'],
-    ['切换会话',()=>picker(),'⌘K'],['刷新图谱',async()=>{if(!isMap())await syncIndex(true);await refresh()}],
-    ...(pins.count?[[pins.hidden?'显示钉住区':'隐藏钉住区',togglePins,'P']]:[]),
-    ['修复分支项目归属',repairProjects],null,['适应画布',()=>fit(),'0'],['放大',()=>zoomTo(transform.z*1.2),'+'],['缩小',()=>zoomTo(transform.z/1.2),'−'],
-    ['展开全部',()=>{(isMap()?projectFolds:collapsed).clear();draw();fit(true)}],null,...windowActions(),
+    [isMap()?'Back to conversation':'All conversations',()=>isMap()?expand(thread||catalog[0]?.id):showAll(),'G'],
+    ['Switch conversation',()=>picker(),'⌘K'],['Refresh graph',async()=>{if(!isMap())await syncIndex(true);await refresh()}],
+    ...(pins.count?[[pins.hidden?'Show pins':'Hide pins',togglePins,'P']]:[]),
+    ['Repair branch projects',repairProjects],null,['Fit graph',()=>fit(),'0'],['Zoom in',()=>zoomTo(transform.z*1.2),'+'],['Zoom out',()=>zoomTo(transform.z/1.2),'−'],
+    ['Expand all',()=>{(isMap()?projectFolds:collapsed).clear();draw();fit(true)}],null,...windowActions(),
   ]);
 };
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))clearMenu()},true);
@@ -633,6 +648,12 @@ document.addEventListener('keydown',e=>{
     const i=choices.indexOf(document.activeElement);choices[(i+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length]?.focus();return;
   }
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();picker().catch(fail);return}
+  if((e.metaKey||e.ctrlKey) && !e.altKey && ['+','=','-','0'].includes(e.key)){
+    e.preventDefault();
+    if(e.key==='0')fit();
+    else zoomTo(e.key==='-' ? transform.z/1.2 : transform.z*1.2);
+    return;
+  }
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.key.toLowerCase()==='p'&&!e.isComposing){
     e.preventDefault();if(!e.repeat&&!pins.dragging)togglePins();return;
@@ -662,9 +683,30 @@ dialog.onclick=e=>{if(e.target===dialog && !dialog.matches(':hover'))dialog.clos
 let gestureZoom=1;
 view.addEventListener('gesturestart',e=>{e.preventDefault();gestureZoom=transform.z;clearMenu()});
 view.addEventListener('gesturechange',e=>{e.preventDefault();zoomTo(gestureZoom*e.scale,e.clientX,e.clientY)});
-window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{draw();fit(true)},100)});
+let viewportWidth=view.clientWidth,viewportHeight=view.clientHeight;
+window.addEventListener('resize',()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    const oldPosition=tree?.positions.get(selected);
+    const width=view.clientWidth,height=view.clientHeight;
+    draw();
+    const newPosition=tree?.positions.get(selected);
+    if(oldPosition && newPosition){
+      transform.x+=(width-viewportWidth)/2+(oldPosition.x-newPosition.x)*transform.z;
+      transform.y+=(height-viewportHeight)/2+(oldPosition.y-newPosition.y)*transform.z;
+      apply();
+    }
+    viewportWidth=width;viewportHeight=height;
+  },100);
+});
 
-// Follow only explicit graph navigation in the companion, never infer focus from recency.
+let desktopSelection, checkedSelection, followPending=false;
+if (panel) window.followCodexConversation = (id, title) => {
+  desktopSelection = {id,title};
+  followPending=true;
+  poll();
+  return true;
+};
 let polling=false,started=false;
 async function syncIndex(force=false){
   const version=pinVersion;
@@ -675,13 +717,31 @@ async function syncIndex(force=false){
   return {changed,focus:result.focus};
 }
 async function poll(){
-  if(polling||busy||pins.dragging||loadingMap||!started||!menu.hidden||dialog.open||document.hidden||pointers.size||!token)return;
+  if(polling||busy||pins.dragging||loadingMap||!started||!menu.hidden||dialog.open||
+     (document.hidden && !followPending)||pointers.size||!token)return;
   polling=true;
+  const selectionAtStart=desktopSelection;
+  followPending=false;
   try{
     const {changed,focus}=await syncIndex();
-    if(panel && focus && observed!==focus.sequence){
+    if(desktopSelection && checkedSelection !== desktopSelection){
+      const selection = desktopSelection;
+      const matches = catalog.filter(t => selection.id ? t.id === selection.id : t.name === selection.title);
+      if(matches.length === 1){
+        if(isMap() || matches[0].id !== thread){
+          const loaded=await load(matches[0].id,false,true);
+          if(!loaded){followPending=true;return}
+        }
+        checkedSelection = selection;
+        observed = focus?.sequence || 0;
+        return;
+      }
+      followPending=true;
+    }
+    if(focus && observed!==focus.sequence){
       observed=focus.sequence;
-      if(!isMap() && (thread!==focus.threadId || (focus.node && selected!==focus.node))){
+      if((panel || focus.reason==='fork') &&
+         (isMap() ? focus.reason==='fork' : thread!==focus.threadId || (focus.node && selected!==focus.node))){
         await expand(focus.threadId,focus.node);return;
       }
     }
@@ -689,19 +749,24 @@ async function poll(){
       if(changed){graph=overview(catalog);draw()}
     }else if(thread && (stamp(thread)!==loadedStamp || catalog.some(t=>t.status?.type==='active' && graph?.threadTips?.[t.id])))await load(thread,true,true);
     else if(!graph && catalog.length)showAll();
-  }catch(error){if(!graph)empty(error.message)}
-  finally{polling=false}
+  }catch(error){
+    if(desktopSelection && checkedSelection !== desktopSelection)followPending=true;
+    if(!graph)empty(error.message);
+  } finally{
+    polling=false;
+    if(followPending && desktopSelection !== selectionAtStart)queueMicrotask(poll);
+  }
 }
 async function boot(){
-  if(!token){empty('请通过 History Graph 插件打开图谱。');return}
+  if(!token){empty('Open the graph through the History Graph plugin.');return}
   panel?.postMessage('ready');
   const {focus}=await syncIndex();
   observed=focus?.sequence || 0;
-  thread=request.get('thread') || embedded?.thread || focus?.threadId || catalog[0]?.id;
-  if(request.get('scope')==='all' || (embedded && !embedded.thread) || !thread)showAll();
+  thread=request.get('thread') || focus?.threadId || catalog[0]?.id;
+  if(request.get('scope')==='all' || !thread)showAll();
   else try{await expand(thread,request.get('node'))}catch(e){showAll();fail(e)}
 }
-boot().catch(error=>empty(error.message)).finally(()=>started=true);
+boot().catch(error=>empty(error.message)).finally(()=>{started=true;if(followPending)poll()});
 setInterval(poll,panel?5000:12000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 window.addEventListener('focus',poll);

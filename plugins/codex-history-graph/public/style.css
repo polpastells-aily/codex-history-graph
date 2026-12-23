@@ -1,13 +1,21 @@
+/* Catppuccin Latte and Mocha */
 :root {
-  color-scheme: light dark;
-  --paper:#fff; --ink:#252628; --text:#585b60; --dim:#888b91;
-  --line:#d5d8dd; --route:#a2a9b3; --hover:#f5f5f6; --edge:#e9e9eb;
-  --accent:#517ba9; --ring:#e8eff7; --warn:#ce8d36; --panel:#fff;
-  font:13px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;
+  color-scheme: light;
+  --paper:#eff1f5; --ink:#4c4f69; --text:#5c5f77; --dim:#6c6f85;
+  --line:#9ca0b0; --route:#7c7f93; --hover:#dce0e8; --edge:#ccd0da;
+  --accent:#8839ef; --title-accent:#1851c9; --ring:#d9c5fa; --warn:#df8e1d; --panel:#e6e9ef;
+  --backdrop:#4c4f6933;
+  font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
 @media(prefers-color-scheme:dark){
-  :root {--paper:#202020;--ink:#f4f4f4;--text:#c2c3c5;--dim:#999ca1;--line:#494b50;--route:#818891;--hover:#303133;--edge:#424346;--accent:#9abeec;--ring:#344557;--warn:#e6b36a;--panel:#29292a}
+  :root {
+    color-scheme: dark;
+    --paper:#1e1e2e; --ink:#cdd6f4; --text:#bac2de; --dim:#a6adc8;
+    --line:#585b70; --route:#7f849c; --hover:#313244; --edge:#45475a;
+    --accent:#cba6f7; --title-accent:#89b4fa; --ring:#45475a; --warn:#f9e2af; --panel:#181825;
+    --backdrop:#11111b99;
+  }
 }
 *{box-sizing:border-box}
 body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;margin:0;background:var(--paper);color:var(--ink);overscroll-behavior:none}
@@ -18,6 +26,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 [hidden]{display:none!important}
 #view{position:relative;flex:1;min-height:0;overflow:hidden;outline:none;cursor:grab;touch-action:none;user-select:none}
 #view.dragging,#view.dragging *{cursor:grabbing}
+#zoom-controls{position:absolute;right:12px;bottom:12px;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--edge);border-radius:9px;box-shadow:0 2px 8px #0000001a;cursor:default}
+#zoom-controls button{width:30px;height:30px;border-radius:6px;font-size:16px;line-height:1}
+#zoom-controls button:hover{background:var(--hover)}
 #world{position:absolute;transform-origin:0 0;width:0;height:0}
 #wires,#nodes{position:absolute;left:0;top:0;overflow:visible}
 #wires{pointer-events:none;width:1px;height:1px}
@@ -28,6 +39,7 @@ path.reference{stroke-dasharray:3 4;stroke-width:1.2;stroke:var(--dim)}
 .turn:hover,.turn:focus-visible{color:var(--ink);background:var(--hover)}
 .turn .dot{width:10px;height:10px;flex:none;border:1.5px solid var(--route);border-radius:50%;background:var(--paper)}
 .turn .name{overflow:hidden;text-overflow:ellipsis}
+.branch-label{position:absolute;top:-18px;left:31px;max-width:calc(100% - 31px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 7px;border-left:3px solid var(--title-accent);border-radius:4px;background:var(--hover);color:var(--title-accent);font-size:12px;font-weight:700;line-height:16px;pointer-events:none}
 .turn.selected{font-weight:550;color:var(--ink)}
 .turn.selected .dot{border-color:var(--accent);background:var(--accent);box-shadow:0 0 0 5px var(--ring)}
 .turn.starred .name:after{content:'  ☆';color:var(--dim)}
@@ -35,12 +47,12 @@ path.reference{stroke-dasharray:3 4;stroke-width:1.2;stroke:var(--dim)}
 .turn .flag{width:5px;height:5px;border-radius:50%;background:var(--dim);flex:none}
 .turn .flag.changed{background:var(--warn)}
 #world.tiny .turn{width:28px!important}
-#world.tiny .name,#world.tiny .flag{display:none}
+#world.tiny .name,#world.tiny .flag,#world.tiny .branch-label{display:none}
 #world.tiny .dot{transform:scale(1.55)}
 #world.tiny path{stroke-width:2}
 #menu,#hint,dialog,#toast{background:var(--panel);color:var(--ink);border:1px solid var(--edge);box-shadow:0 4px 22px #0000000c,0 1px 5px #00000008;border-radius:12px}
 #menu,#hint{position:fixed;z-index:5}
-#menu{padding:5px;width:min(203px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto}
+#menu{padding:5px;width:max-content;min-width:min(203px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto}
 #menu button,.row{width:100%;min-height:32px;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;text-align:left;font-size:12.5px}
 #menu button:hover,.row:hover,.row.chosen{background:var(--hover)}
 #menu kbd{margin-left:auto;color:var(--dim);font-family:inherit;font-size:11px}
@@ -53,7 +65,7 @@ small,#hint p,.muted{color:var(--dim);font-size:11.5px;margin:3px 0}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);font-size:12px;padding:8px 12px;max-width:calc(100% - 20px);width:max-content;overflow-wrap:anywhere}
 #toast button,#empty button{color:var(--accent);margin-left:9px;font-weight:500}
 dialog{width:min(360px,calc(100vw - 20px));padding:15px;max-height:80dvh;overflow:auto}
-dialog::backdrop{background:#1112}
+dialog::backdrop{background:var(--backdrop)}
 header,.bar{display:flex;align-items:center;justify-content:space-between;gap:6px}
 header{margin-bottom:12px}
 h2{font-size:14px;font-weight:550;margin:0}
@@ -75,7 +87,7 @@ ul{padding-left:18px;font-size:12px}
 #world.tiny .project small{display:none}
 #world.tiny .project .dot{background:var(--ink)}
 path.group{stroke-width:1.15}
-#menu button{white-space:nowrap;overflow:hidden}
+#menu button{overflow-wrap:anywhere}
 .turn.on-route:not(.selected) .dot{border-color:var(--accent)}
 .turn.pending{color:var(--dim);font-size:12px}
 .turn.pending .dot{background:var(--paper);border-style:dashed}

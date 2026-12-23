@@ -20,16 +20,16 @@ export function createPinboard({bar,list,title,menu,hover,hideHint,activate,rena
     next.items.forEach((pin,i)=>{
       const b=document.createElement('button'),label=document.createElement('span');
       b.type='button';b.className='pin';b.dataset.id=pin.id;
-      label.textContent=pin.unavailable?'节点暂不可用':title(pin);
+      label.textContent=pin.unavailable?'Turn unavailable':title(pin);
       b.append(label);
       const actions=(x,y)=>menu(x,y,[
-        ['定位原节点',()=>activate(pin,false),'',pin.unavailable],
-        ['重命名节点',()=>rename(pin),'',pin.unavailable],
-        ['取消钉住',()=>change({op:'remove',id:pin.id})],
+        ['Go to turn',()=>activate(pin,false),'',pin.unavailable],
+        ['Rename turn',()=>rename(pin),'',pin.unavailable],
+        ['Unpin',()=>change({op:'remove',id:pin.id})],
         ...(next.items.length>1?[null,
-          ['向前移',()=>move(i,i-1),'',!i],
-          ['向后移',()=>move(i,i+1),'',i===next.items.length-1]]:[]),
-        null,['隐藏钉住区',toggle,'P']
+          ['Move earlier',()=>move(i,i-1),'',!i],
+          ['Move later',()=>move(i,i+1),'',i===next.items.length-1]]:[]),
+        null,['Hide pins',toggle,'P']
       ]);
       b.oncontextmenu=e=>{e.preventDefault();actions(e.clientX,e.clientY)};
       b.onkeydown=e=>{

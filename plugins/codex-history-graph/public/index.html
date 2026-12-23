@@ -1,28 +1,33 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>对话图谱</title>
+  <title>History Graph</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <nav id="pinboard" aria-label="钉住的节点" hidden>
+  <nav id="pinboard" aria-label="Pinned turns" hidden>
     <div id="pins"></div>
   </nav>
-  <main id="view" tabindex="0" aria-label="对话图谱，按 G 切换总览，拖动平移，滚轮缩放，右键查看更多操作">
+  <main id="view" tabindex="0" aria-label="History Graph. Press G for overview, drag or scroll to pan, pinch or Ctrl-scroll to zoom, and right-click for more actions.">
     <div id="world">
       <svg id="wires" aria-hidden="true"></svg>
-      <div id="nodes" role="group" aria-label="对话节点"></div>
+      <div id="nodes" role="group" aria-label="Conversation turns"></div>
     </div>
     <div id="empty" hidden></div>
+    <div id="zoom-controls" role="group" aria-label="Graph zoom">
+      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="zoom-fit" type="button" aria-label="Fit graph" title="Fit graph">⤢</button>
+      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+    </div>
   </main>
   <div id="hint" hidden role="tooltip"></div>
   <div id="menu" hidden role="menu"></div>
   <div id="toast" hidden role="status"></div>
   <dialog id="dialog">
-    <header><h2></h2><button aria-label="关闭" id="close">×</button></header>
+    <header><h2></h2><button aria-label="Close" id="close">×</button></header>
     <div id="content"></div>
   </dialog>
   <script type="module" src="/app.js"></script>
