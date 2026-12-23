@@ -22,9 +22,10 @@ test('a fork remains selectable before a follow-up and grows without duplicating
   assert.equal(graph.rootId,'demo-main');
   const pending=graph.nodes.filter(n=>n.pending);
   assert.equal(pending.length,1);
-  assert.match(titleFor(pending[0]),/待追问/);
+  assert.match(titleFor(pending[0]),/Awaiting follow-up/);
   assert.deepEqual(graph.memberships[pending[0].id],[child.threadId]);
   assert.ok(graph.edges.some(e=>e.to===pending[0].id && e.from==='demo-main:turn-2'));
+  assert.ok(layout(graph,new Set(),470).branchStarts.has(pending[0].id));
   const first=rpc.histories.get(child.threadId);
   first.push({id:'next',status:'completed',items:[]});
   rpc.threads.find(t=>t.id===child.threadId).updatedAt++;
@@ -69,7 +70,7 @@ test('retry verification on the same ID after transient history mismatch, no dup
   };
   const result=await fork();
   assert.equal(result.verified,false);
-  assert.match(result.warning,/轮次/);
+  assert.match(result.warning,/Inherited turns/);
   assert.equal((await fork()).threadId,result.threadId);
   assert.equal(rpc.threads.length,3);
   rpc.request=request;
@@ -84,7 +85,7 @@ test('confirmed repair rechecks assigned and archived children and rejects stale
   const plan=await preview();
   assert.equal(plan.items.length,1);
   assert.equal(rpc.threads[1].projectId,undefined);
-  await assert.rejects(applyRepairs(service,rpc.threads,'bogus'),/预览/);
+  await assert.rejects(applyRepairs(service,rpc.threads,'bogus'),/preview/i);
   rpc.threads[1].projectId='other';
   assert.equal((await applyRepairs(service,rpc.threads,plan.token,["demo-branch"])).updated,0);
   assert.equal(rpc.threads[1].projectId,'other');
@@ -93,7 +94,7 @@ test('confirmed repair rechecks assigned and archived children and rejects stale
   assert.equal((await applyRepairs(service,[rpc.threads[0]],again.token,["demo-branch"])).updated,0);
   const fresh=await preview();
   assert.equal((await applyRepairs(service,rpc.threads,fresh.token,["demo-branch"])).updated,1);
-  await assert.rejects(applyRepairs(service,rpc.threads,fresh.token,["demo-branch"]),/预览/);
+  await assert.rejects(applyRepairs(service,rpc.threads,fresh.token,["demo-branch"]),/preview/i);
   assert.equal((await preview()).items.length,0);
 });
 test('fork assigns the explicit project when the server omits it, never overwrites a different project',async t=>{
@@ -109,7 +110,7 @@ test('fork assigns the explicit project when the server omits it, never overwrit
   assert.equal((await fork()).verified,true);
   assert.equal(rpc.threads.at(-1).projectId,'parent');
   existing='other';
-  assert.match((await fork('two')).warning,/已有其他项目/);
+  assert.match((await fork('two')).warning,/already belongs to another project/);
   assert.equal(rpc.threads.at(-1).projectId,'other');
 });
 
@@ -119,8 +120,8 @@ test('only checked repair candidates are changed',async t=>{
   rpc.threads[0].projectId='sample';
   const {token,items}=await previewRepairs(service,rpc.threads);
   assert.equal(items.length,2);
-  await assert.rejects(applyRepairs(service,rpc.threads,token,[]),/选择/);
-  await assert.rejects(applyRepairs(service,rpc.threads,token,['demo-main']),/选择/);
+  await assert.rejects(applyRepairs(service,rpc.threads,token,[]),/Select branches/);
+  await assert.rejects(applyRepairs(service,rpc.threads,token,['demo-main']),/Select branches/);
   assert.equal((await applyRepairs(service,rpc.threads,token,[child.threadId])).updated,1);
   assert.equal(rpc.threads[1].projectId,undefined);
   assert.equal((await service.read(child.threadId)).projectId,'sample');

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {once} from 'node:events';
-import {Script} from 'node:vm';
 import {Catalog} from '../plugins/codex-history-graph/lib/catalog.mjs';
 import {overview,overviewLayout,groupPath} from '../plugins/codex-history-graph/public/overview.js';
 
@@ -25,7 +28,7 @@ test('index scans all pages, deduplicates rows, merges concurrent reads and dete
 });
 test('catalog detects repeated cursors',async()=>{
   const index=new Catalog({list:async()=>({threads:[],nextCursor:'same'})});
-  await assert.rejects(index.get(),/分页/);
+  await assert.rejects(index.get(),/pagination/);
 });
 test('27 sessions form 3 separate project groups with no false lineage or overlapping labels',()=>{
   const rows=Array.from({length:27},(_,i)=>({id:String(i),cwd:'/dir/'+(i%3),name:'会话 '+i}));
@@ -44,9 +47,16 @@ test('27 sessions form 3 separate project groups with no false lineage or overla
     assert.equal(overviewLayout(graph,new Set(['dir:/dir/0']),w).positions.size,21);
   }
 });
-test('MCP entrypoints and inline resource require no API token, unsupported tools are blocked',async t=>{
-  const child=spawn(process.execPath,['mcp.mjs'],{cwd:new URL('../plugins/codex-history-graph/',import.meta.url),stdio:['pipe','pipe','inherit']});
-  t.after(()=>child.kill());
+test('MCP startup exposes no docked graph tools or resources',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'graph-mcp-'));
+  const env={...process.env,CODEX_GRAPH_DATA:dir,CODEX_BIN:'/usr/bin/false'};
+  const cwd=new URL('../plugins/codex-history-graph/',import.meta.url);
+  const child=spawn(process.execPath,['mcp.mjs'],{cwd,env,stdio:['pipe','pipe','inherit']});
+  t.after(async()=>{
+    child.kill();
+    await promisify(execFile)(process.execPath,['launch.mjs','--stop'],{cwd,env}).catch(()=>{});
+    await rm(dir,{recursive:true,force:true});
+  });
   const lines=createInterface({input:child.stdout});
   let id=0;
   async function call(method,params={}){
@@ -55,14 +65,6 @@ test('MCP entrypoints and inline resource require no API token, unsupported tool
     const {result}=JSON.parse((await reply)[0]);return result;
   }
   assert.equal((await call('initialize',{protocolVersion:'2025-11-25'})).serverInfo.version,'0.5.1');
-  const {tools}=await call('tools/list');
-  assert.deepEqual(tools[0]._meta['openai/ui'].entrypoints.map(e=>e.type),['global','thread']);
-  assert.ok(tools.every(t=>t._meta.ui.visibility.join()==='app'));
-  const uri=tools[0]._meta.ui.resourceUri;
-  const {contents:[item]}=await call('resources/read',{uri});
-  assert.equal(item.mimeType,'text/html;profile=mcp-app');
-  assert.doesNotMatch(item.text,/src="\/app.js"|#[a-f0-9]{64}/);
-  assert.match(item.text,/ui\/initialize/);
-  new Script(item.text.split('<script type="module">')[1].split('</script>')[0]);
-  assert.equal((await call('tools/call',{name:'graph_read',arguments:{action:'archive',params:{}}})).isError,true);
+  assert.deepEqual(await call('tools/list'), {tools:[]});
+  assert.deepEqual(await call('resources/list'), {resources:[]});
 });

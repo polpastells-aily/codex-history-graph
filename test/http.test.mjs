@@ -12,7 +12,7 @@ test('HTTP flow: local authorization, real DAG endpoints, rename, archive, fork 
   const request = async (path, data) => { const res = await fetch(base + '/api/' + path, { headers, method: data === undefined ? 'GET' : 'POST', body: data === undefined ? undefined : JSON.stringify(data) }); return { status: res.status, value: await res.json() }; };
   assert.equal((await fetch(base + '/api/threads')).status, 401);
   assert.equal((await fetch(base + '/api/threads', { headers: { ...headers, Origin: 'https://untrusted.example' } })).status, 403);
-  await assert.rejects(openThread('invalid/?q=x'),/无效/);
+  await assert.rejects(openThread('invalid/?q=x'),/Invalid/);
   assert.equal((await request('open',{threadId:'unloaded'})).status,400);
   assert.equal((await request('float',{})).status,400);
   const index = await request('catalog');

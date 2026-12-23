@@ -71,7 +71,7 @@ test('reject unknown turns and placeholders, degrade gracefully on missing data'
   rpc.histories.delete('demo-main');
   const {items}=await snapshot();
   assert.ok(items[0].unavailable);
-  assert.match(items[1].user,/界面/);
+  assert.match(items[1].user,/interface/);
   await update({op:'remove',id:a});
   assert.deepEqual(store.get('pins'),[c]);
 });

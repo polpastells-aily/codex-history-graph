@@ -13,9 +13,9 @@ test('DAG permits converging references but rejects self edges, cycles and missi
   const nodes = ['a', 'b', 'c', 'd'].map(id => ({ id }));
   const edges = [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }, { from: 'b', to: 'd' }, { from: 'c', to: 'd' }];
   assert.equal(assertDAG(nodes, edges), true);
-  assert.throws(() => assertDAG(nodes, [...edges, { from: 'd', to: 'a' }]), /DAG/);
-  assert.throws(() => assertDAG(nodes, [{ from: 'a', to: 'a' }]), /DAG/);
-  assert.throws(() => assertDAG(nodes, [{ from: 'a', to: 'z' }]), /不存在/);
+  assert.throws(() => assertDAG(nodes, [...edges, { from: 'd', to: 'a' }]), /cycle/);
+  assert.throws(() => assertDAG(nodes, [{ from: 'a', to: 'a' }]), /cycle/);
+  assert.throws(() => assertDAG(nodes, [{ from: 'a', to: 'z' }]), /missing/);
 });
 
 test('forks share only a contiguous prefix and retain branch membership', () => {
@@ -42,7 +42,7 @@ test('file fingerprints detect edits, additions and deletions; skip links and ov
   const before = await fingerprint(dir);
   await writeFile(join(dir, 'a.txt'), 'new'); await rm(join(dir, 'gone.txt')); await writeFile(join(dir, 'new.txt'), 'added');
   const after = await fingerprint(dir); const changes = compareFingerprints(before, after);
-  assert.deepEqual(changes.map(c => [c.path, c.kind]), [['a.txt', '修改'], ['gone.txt', '删除'], ['new.txt', '新增']]);
+  assert.deepEqual(changes.map(c => [c.path, c.kind]), [['a.txt', 'modified'], ['gone.txt', 'deleted'], ['new.txt', 'added']]);
   await symlink('/etc/hosts', join(dir, 'link')); await writeFile(join(dir, 'large'), 'x'.repeat(100));
   const limited = await fingerprint(dir, { maxFileBytes: 50 });
   assert.equal(limited.complete, false); assert.ok(limited.skipped.includes('link')); assert.ok(limited.skipped.includes('large')); assert.equal(limited.files.link, undefined);
@@ -68,7 +68,7 @@ test('fork sends exact boundary, excludes later turns, and persists idempotency 
   await service.list(); const params = { threadId: 'demo-main', turnId: 'turn-2', requestId: 'op-1' };
   const original = rpc.request.bind(rpc); let calls = 0;
   rpc.request = async (method, input) => { if (method === 'thread/fork') { calls++; assert.equal(input.lastTurnId, 'turn-2'); } assert.notEqual(method, 'turn/start'); if (method === 'thread/name/set') throw new Error('network unavailable'); return original(method, input); };
-  const first = await service.fork(params); assert.match(first.warning, /已创建/);
+  const first = await service.fork(params); assert.match(first.warning, /Branch created/);
   assert.deepEqual(rpc.histories.get(first.threadId).map(t => t.id), ['turn-1', 'turn-2']);
   const again = await service.fork(params); assert.equal(again.threadId, first.threadId); assert.equal(calls, 1);
   assert.equal(store.get(`branch:${first.threadId}`).parentTurnId, 'turn-2');
@@ -76,7 +76,7 @@ test('fork sends exact boundary, excludes later turns, and persists idempotency 
 
 test('service rejects cycle on write and persists valid reference and favorite', async t => {
   const rpc = new DemoRPC(), store = new Store(':memory:'); t.after(() => store.close()); const service = new GraphService(rpc, store, { demo: true }); await service.list();
-  await assert.rejects(service.reference({ threadId: 'demo-main', from: 'demo-main:turn-4', to: 'demo-main:turn-1' }), /DAG/);
+  await assert.rejects(service.reference({ threadId: 'demo-main', from: 'demo-main:turn-4', to: 'demo-main:turn-1' }), /cycle/);
   await service.reference({ threadId: 'demo-main', from: 'demo-main:turn-3', to: 'demo-branch:turn-5' });
   service.favorite('demo-main:turn-2', true); const graph = await service.graph('demo-main');
   assert.equal(graph.edges.filter(e => e.type === 'reference').length, 1); assert.equal(graph.nodes.find(n => n.turnId === 'turn-2').favorite, true);
@@ -90,6 +90,7 @@ test('phone and desktop layouts have no collisions, references do not affect fol
   graph.edges.push({from:'demo-main:turn-3',to:'demo-branch:turn-5',type:'reference'});
   for (const width of [285, 440, 480, 760]) {
     const tree=layout(graph,new Set(),width);
+    assert.deepEqual([...tree.branchStarts], ['demo-branch:turn-5', 'demo-main:turn-1']);
     const pts=[...tree.positions.values()];
     assert.equal(pts.length,graph.nodes.length);
     for(const [i,a] of pts.entries()) {
@@ -118,5 +119,5 @@ test('local labels survive reopening and never rename a chat', async t => {
   const reopened=new Store(file);t.after(()=>reopened.close());
   const graph=await new GraphService(rpc,reopened).graph('demo-main');
   assert.equal(graph.nodes[0].label,'本地标题');
-  assert.equal(graph.threads[0].name,'为历史对话画一张地图');
+  assert.equal(graph.threads[0].name,'Map conversation history');
 });

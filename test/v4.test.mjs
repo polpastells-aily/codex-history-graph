@@ -36,7 +36,7 @@ test('paged projects refresh after a rename, unsupported servers still return di
   rpc.request=async()=>{throw Error('unsupported')};
   const legacy=new GraphService(rpc,{get:()=>({})});
   assert.equal(overview((await legacy.searchable(page)).threads).nodes[0].label,'notes');
-  await assert.rejects(readProjects({request:async()=>({data:[],nextCursor:'bad'})}),/分页/);
+  await assert.rejects(readProjects({request:async()=>({data:[],nextCursor:'bad'})}),/pagination/);
 });
 test('title search is scoped to visible sessions, keeps favorites and loaded excerpts, handles edits',async()=>{
   const labels={'one:1':'Design 稿','two:2':'阶段二','other:1':'不要显示'};
