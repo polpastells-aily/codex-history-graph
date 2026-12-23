@@ -1,46 +1,46 @@
-Codex History Graph 待办清单
-v0.5.0 已实现 · 包含原 v0.4.1 分支修复
+Codex History Graph roadmap
+Completed in v0.5.0, including the original v0.4.1 branch fixes
 
-目标：从图谱分支后，用户能在 Codex 中找到正确的新会话，确认从哪一轮继续追问。
+Goal: After forking from the graph, users can find the new chat in Codex and verify which turn it continues from.
 
-[x] 1. 新分支继承原生项目归属
-    创建分支后核对父子会话的原生项目 ID。父会话有明确归属时，让子会话加入同一项目。
-    验收：在 Codex 原生项目下能找到新会话。仅凭工作目录匹配到项目名称不算通过。
+[x] 1. Inherit the parent project
+    Check both native project IDs after creating the branch. Assign the child to the parent's project when known.
+    Acceptance: The new chat appears under the native Codex project. A directory match alone is insufficient.
 
-[x] 2. 校验分支关系和历史轮次
-    创建后读取子会话详情，核对父会话 ID 和继承的最后一轮。列表缺少父会话字段时，
-    用详情复核。校验失败时保留已创建的会话 ID，重试校验时避免重复创建。
-    验收：从第 2 轮分支，子会话继承前 2 轮，不包含原会话的第 3 轮及以后内容。
+[x] 2. Verify ancestry and inherited turns
+    Read the child details to verify the parent ID and last inherited turn. Use details when the list omits the parent ID.
+    Keep the created chat ID if verification fails so a retry does not create a duplicate.
+    Acceptance: Forking at turn 2 inherits turns 1 and 2 and excludes all later turns.
 
-[x] 3. 核对原生界面是否切换成功
-    区分“已创建分支”和“已打开分支”。客户端支持时，核对当前会话 ID。
-    验收：跳转失败或无法确认时，显示“打开已有分支”入口，点击后复用同一会话。
+[x] 3. Verify native navigation
+    Distinguish branch creation from opening it. Check the active chat ID when the client supports it.
+    Acceptance: When navigation fails or cannot be verified, Open branch reopens the same chat.
 
-[x] 4. 修复已有分支的项目归属
-    找出父子关系明确、父会话已有项目、子会话尚未分配项目的历史分支。
-    先展示待修复列表，用户确认后再补齐。跳过归属不明或已分配到其他项目的会话。
-    旧会话未写项目 ID 时，只接受父子目录一致且恰好匹配唯一项目根目录的情况，预览标明匹配方式。
-    验收：原生项目与图谱显示一致，重复检查不产生额外变更。
+[x] 4. Repair existing branch project assignments
+    Preview unassigned forks with verified ancestry and a known parent project. Apply only after confirmation.
+    Skip ambiguous assignments and branches already assigned elsewhere. If the parent has no project ID, require
+    identical directories and an exact match to a unique project root. Show the match method in the preview.
+    Acceptance: The native project and graph agree. Repeated checks make no further changes.
 
-[x] 5. 标明尚未追问的分支
-    只有继承轮次时，在分叉点提供可点击的“待追问”标记，保留子会话入口。
-    验收：首次追问后，标记由真实问答节点取代。共享历史只显示一次。
+[x] 5. Show forks awaiting a follow-up
+    Add a clickable Awaiting follow-up marker for branches containing only inherited turns.
+    Acceptance: The first new turn replaces the marker. Shared history appears once.
 
-[x] 6. 同源对话树
-    选择任一活动分支可见整棵已识别的对话树。高亮当前路径，保留缩放、平移和手动折叠。
-    已归档会话仍由归档入口管理。原生聊天无法回报前台会话时保留重开入口。
+[x] 6. Show the conversation tree
+    Opening any active branch shows the recognized tree. Highlight the selected path and retain zoom, pan, and folds.
+    Keep archived chats in the archive picker. Offer to reopen a branch when the client cannot verify navigation.
 
-[x] v0.5.1 顶部钉住区
-    收藏和钉住独立，最多三行，支持跨会话定位、拖动排序、预览和 P 键显隐。
-    没有钉住节点时完全隐藏。自定义标题与原节点同步，归档后隐藏，恢复后重现。
+[x] v0.5.1 Pinned turns
+    Keep pins independent of favorites. Show up to three rows with cross-chat navigation, drag ordering, previews,
+    and a P shortcut. Hide the empty shelf. Sync turn titles and hide pins while their chats are archived.
 
-后续计划 · 以下版本号为规划
+Planned releases
 
-[ ] v0.6.0 多会话画布
-    从总览多选两条或更多独立会话，在问答层级并排显示多棵可生长的树。
-    可加入或移出画布，保存树的位置、缩放和折叠状态。移出不删除聊天。
-    虚线只表示人为关联，不合并模型上下文。保留 DAG 检查。
+[ ] v0.6.0 Multi-conversation canvas
+    Select two or more independent conversations in the overview and show their turn trees side by side.
+    Save position, zoom, and folds. Users can remove trees from the canvas while keeping their chats.
+    Dotted links are visual references. Preserve DAG validation and keep each conversation's model context separate.
 
-[ ] v0.6.1 并行工作状态
-    标识各分支的运行、等待和完成状态，提供可选的完成提醒。
-    同一工作目录出现并行写入时提示冲突风险，不回退文件，不代用户发送消息。
+[ ] v0.6.1 Parallel work status
+    Show running, waiting, and completed states with optional completion reminders.
+    Flag simultaneous writes in one working directory. Leave files and chat messages under user control.

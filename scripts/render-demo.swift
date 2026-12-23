@@ -6,8 +6,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 let output = URL(fileURLWithPath: "docs/images", isDirectory: true)
-let ink = 0x23262B, body = 0x45494F, soft = 0x757B82
-let hair = 0xE8E9EA, wire = 0xC6CCD4, blue = 0x527DA9, paper = 0xFFFFFF
+let ink = 0x4C4F69, body = 0x5C5F77, soft = 0x6C6F85
+let hair = 0xCCD0DA, wire = 0x9CA0B0, blue = 0x8839EF, paper = 0xEFF1F5
 func color(_ rgb:Int,_ alpha:CGFloat=1) -> NSColor {
     NSColor(srgbRed: CGFloat(rgb>>16)/255, green: CGFloat((rgb>>8)&255)/255,
             blue: CGFloat(rgb&255)/255, alpha:alpha)
@@ -110,7 +110,7 @@ func elbow(_ x:CGFloat,_ y:CGFloat,_ u:CGFloat,_ v:CGFloat){
 }
 // Wide layout uses a second lane for the alternative explored at turn two.
 func map(_ shift:CGFloat=0,_ branch:CGFloat=1,_ chosen:Int=7){
-    let names = ["笔记离线搜索","建立标题索引","前缀匹配","高亮关键词","检查空状态","模糊匹配","限制编辑距离","错字测试"]
+    let names = ["Offline note search","Index titles","Prefix matching","Highlight matches","Check empty state","Fuzzy matching","Limit edit distance","Test typos"]
     let step:CGFloat=66
     group(0,shift){
         line(0,0,0,step*4,0xB4BEC9,1.4)
@@ -129,7 +129,7 @@ func map(_ shift:CGFloat=0,_ branch:CGFloat=1,_ chosen:Int=7){
 }
 func narrow(){
     line(0,0,0,378,wire,1.4);elbow(0,54,26,108);line(26,108,26,216,0xAAB6C2,1.4)
-    for (i,label) in ["笔记离线搜索","建立标题索引","模糊匹配","限制编辑距离","错字测试","前缀匹配","高亮关键词","检查空状态"].enumerated(){
+    for (i,label) in ["Offline note search","Index titles","Fuzzy matching","Limit edit distance","Test typos","Prefix matching","Highlight matches","Check empty state"].enumerated(){
         let x:CGFloat = (2...4).contains(i) ? 26:0
         let y=CGFloat(i)*54
         dot(x,y,i==4);text(label,x+19,y,14,i==4 ? ink:body,i==4 ? .semibold:.regular)
@@ -138,44 +138,44 @@ func narrow(){
 func sidebar(){
     rect(0,0,207,644,0,0xF7F8F9);line(207,0,207,644)
     lights(24,25);icon("split",182,25)
-    for (i,item) in [("compose","新对话"),("search","搜索"),("plugin","插件")].enumerated(){
+    for (i,item) in [("compose","New chat"),("search","Search"),("plugin","Plugins")].enumerated(){
         let y=CGFloat(i)*34+76;icon(item.0,28,y,body);text(item.1,49,y,13,ink)
     }
-    text("项目",20,199,12,soft,.medium)
-    for (i,s) in ["Fieldnotes","笔记离线搜索","整理快捷键","优化 Markdown 预览","Studio","更新颜色变量","导出 SVG 图标"].enumerated(){
+    text("Projects",20,199,12,soft,.medium)
+    for (i,s) in ["Fieldnotes","Offline note search","Organize shortcuts","Improve Markdown preview","Studio","Update color tokens","Export SVG icons"].enumerated(){
         let y=CGFloat(i)*35+234+(i>3 ? 13:0)
         let folder=i==0 || i==4
         if folder{icon("folder",28,y)}
         if i==1{rect(12,y-15,183,31,8,0xE8EBEF);circle(27,y,3.3,blue)}
         text(s,folder ? 47:45,y,13,folder ? ink:body,folder || i==1 ? .medium:.regular)
     }
-    icon("more",27,617);text("设置",47,617,13,body)
+    icon("more",27,617);text("Settings",47,617,13,body)
 }
 func composer(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ message:String=""){
     rect(x,y,w,96,17,paper,0xDFE2E5)
-    text(message.isEmpty ? "继续追问…":message,x+17,y+25,14,message.isEmpty ? 0x969BA2:ink)
+    text(message.isEmpty ? "Ask a follow-up…":message,x+17,y+25,14,message.isEmpty ? 0x969BA2:ink)
     icon("plus",x+23,y+71);text("Codex",x+47,y+71,13,body,.medium)
     icon("down",x+99,y+71)
     circle(x+w-26,y+70,14,message.isEmpty ? 0xE9EBEE:ink);icon("up",x+w-26,y+70,message.isEmpty ? soft:paper)
 }
 func chat(_ w:CGFloat){
-    text("笔记离线搜索",24,25,14,ink,.semibold);text("Fieldnotes",128,25,13,soft)
+    text("Offline note search",24,25,14,ink,.semibold);text("Fieldnotes",159,25,13,soft)
     icon("more",w-57,25);icon("split",w-25,25);line(0,51,w,51)
     let l:CGFloat=38
     rect(w-344,89,306,43,15,0xF2F3F5)
-    text("标题里有一个错字，也能搜到笔记吗？",w-326,110,15)
-    text("可以。先查前缀，再对没命中的长词做模糊匹配。",l,177,15)
-    text("短词仍然精确匹配，避免带出无关结果。",l,205,15)
+    text("Can search handle a typo?",w-326,110,15)
+    text("Try prefixes, then fuzzy-match longer words.",l,177,15)
+    text("Require exact matches for short words.",l,205,15)
     rect(l,239,w-76,116,12,0xF6F7F9)
     text("search.ts",l+17,261,12,soft,.medium,true);icon("copy",w-61,261)
     text("const",l+17,295,14,0x885696,.medium,true)
     text(" maxEdits = query.length >= 5 ? 1 : 0",l+59,295,14,0x335675,.regular,true)
     text("return",l+17,322,14,0x885696,.medium,true)
     text(" findTitles(query, maxEdits)",l+67,322,14,0x335675,.regular,true)
-    text("用两条笔记验证了搜索结果",l,394,15,ink,.semibold)
-    text("•   输入  desgn  能找到  Design notes。",l,427,14,body)
-    text("•   输入  UI  只显示精确匹配的结果。",l,454,14,body)
-    icon("copy",l+7,489);text("2 项测试通过",l+27,489,12,soft)
+    text("Checked search against two notes",l,394,15,ink,.semibold)
+    text("•   desgn finds Design notes.",l,427,14,body)
+    text("•   UI returns exact matches.",l,454,14,body)
+    icon("copy",l+7,489);text("2 tests passed",l+27,489,12,soft)
     composer(28,529,w-56)
 }
 func still(_ floating:Bool)->CGImage{
@@ -191,7 +191,7 @@ func still(_ floating:Bool)->CGImage{
             if !floating {
                 group(207+center,0){
                     line(0,0,0,644);line(0,51,420,51)
-                    icon("split",26,25);text("对话图谱",47,25,13,ink,.medium)
+                    icon("split",26,25);text("History Graph",47,25,13,ink,.medium)
                     icon("more",366,25);icon("cross",394,25)
                     group(56,207,1.07){map()}
                 }
@@ -222,7 +222,7 @@ func overview(){
     for (i,name) in ["Fieldnotes","Studio"].enumerated(){
         let y=CGFloat(i)*182
         circle(0,y,5,0xA5B1BF);text(name,18,y,16,ink,.semibold)
-        let labels=i==0 ? ["笔记离线搜索","整理快捷键","优化 Markdown 预览"]:["更新颜色变量","导出 SVG 图标"]
+        let labels=i==0 ? ["Offline note search","Organize shortcuts","Improve Markdown preview"]:["Update color tokens","Export SVG icons"]
         for (j,t) in labels.enumerated(){
             let v=y+CGFloat(j+1)*41
             ctx.move(to:P(x:0,y:y+6));ctx.addArc(tangent1End:P(x:0,y:v),tangent2End:P(x:26,y:v),radius:12)
@@ -253,24 +253,24 @@ func stillFrame(_ t:CGFloat)->CGImage{
         shadow(20,18,900,480,15,0.12)
         group(20,18){
             let branched=t>=5.6, sent=t>=8.2
-            lights(23,24);text(branched ? "分支 · 建立标题索引":"笔记离线搜索",96,24,15,ink,.semibold)
+            lights(23,24);text(branched ? "Branch · Index titles":"Offline note search",96,24,15,ink,.semibold)
             icon("more",452,24)
-            icon("split",508,24);text(t>=1.1 && t<2.9 ? "全部会话":"对话图谱",528,24,14,ink,.medium)
+            icon("split",508,24);text(t>=1.1 && t<2.9 ? "All conversations":"History Graph",528,24,14,ink,.medium)
             icon("cross",874,24)
             line(0,47,900,47);line(480,0,480,480)
             rect(202,78,248,42,15,0xF2F3F5)
-            text("先给本地笔记建立标题索引。",222,99,15)
-            text("标题索引已建好，搜索时可以直接读取。",31,161,16)
-            text("索引随笔记的创建、修改和删除同步。",31,190,16,body)
+            text("Index the local note titles.",222,99,15)
+            text("Search now reads from the title index.",31,161,16)
+            text("The index updates as notes change.",31,190,16,body)
             if !branched || sent {
                 rect(193,226,257,42,15,0xF2F3F5)
-                text(!sent ? "加上前缀匹配，处理空结果。":"再试试模糊匹配，容忍一个错字。",211,247,15)
+                text(!sent ? "Add prefix matching and an empty state.":"Allow one typo with fuzzy matching.",211,247,15)
                 group(0,0,1,!sent ? 1:progress(t,8.36,8.76)){
-                    text(!sent ? "已高亮匹配的前缀。没有匹配项时，":"已增加模糊匹配。长度至少为 5 的词，",31,307,16)
-                    text(!sent ? "会提示用户换个关键词再试。":"允许一个字符的差异，短词仍精确匹配。",31,336,16)
+                    text(!sent ? "Matching prefixes are highlighted.":"Fuzzy search covers words of 5+ letters.",31,307,16)
+                    text(!sent ? "If no titles match, try another keyword.":"It allows one typo. Short words match exactly.",31,336,16)
                 }
             }
-            let sample="再试试模糊匹配，容忍一个错字。"
+            let sample="Allow one typo with fuzzy matching."
             let count=Int(max(0,min(1,(t-6.3)/1.22))*CGFloat(sample.count))
             composer(26,365,428,sent ? "":String(sample.prefix(count)))
             group(480,47){
@@ -285,7 +285,7 @@ func stillFrame(_ t:CGFloat)->CGImage{
                         if reveal>0 {
                             group(0,0,1,reveal){
                                 elbow(0,66,166,132);dot(166,132,true)
-                                text("模糊匹配",184,132,14,ink,.semibold)
+                                text("Fuzzy matching",184,132,14,ink,.semibold)
                             }
                         }
                     }
@@ -299,7 +299,7 @@ func stillFrame(_ t:CGFloat)->CGImage{
                 group(651,209,1,progress(t,4.28,4.43)){
                     shadow(0,0,197,207,12,0.14);rect(0,0,197,207,12,paper,hair)
                     if t>=4.8{rect(6,6,185,32,7,0xEFF2F6)}
-                    for (i,s) in ["从这里分支","复制定位片段","查看文件变化","收藏节点","重命名节点","折叠后续"].enumerated(){
+                    for (i,s) in ["Fork here","Copy search excerpt","View file changes","Favorite turn","Rename turn","Collapse descendants"].enumerated(){
                         text(s,17,22+CGFloat(i)*32+(i>2 ? 4:0),14,ink)
                     }
                     line(11,103,186,103);text("⌘F",156,54,12,soft)

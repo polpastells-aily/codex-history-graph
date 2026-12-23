@@ -28,7 +28,7 @@ export async function resolveFamily(service,id,active){
   let root=current;
   const path=new Set();
   while(byId.has(parent(root))){
-    if(path.has(root.id))throw Error('会话来源包含循环');
+    if(path.has(root.id))throw Error('Conversation ancestry contains a cycle');
     path.add(root.id);root=byId.get(parent(root));
   }
   const family=[root];
@@ -43,12 +43,12 @@ export async function resolveFamily(service,id,active){
 export async function verifyFork(service,branch){
   const {childThreadId:id,parentThreadId:parent,parentTurnId:turn}=branch;
   const child=await service.read(id);
-  if(child.forkedFromId!==parent)throw Error('无法确认父会话');
+  if(child.forkedFromId!==parent)throw Error('Could not verify the parent conversation');
   const original=await service.turns(parent,'summary');
   const fork=await service.turns(id,'summary');
   const boundary=original.findIndex(t=>t.id===turn);
   if(boundary<0 || fork.length!==boundary+1 || !fork.every((t,i)=>t.id===original[i].id))
-    throw Error('继承的轮次与所选分叉点不一致');
+    throw Error('Inherited turns differ from the selected fork point');
   return child;
 }
 
@@ -65,16 +65,16 @@ async function destination(service,parent,child){
 async function assign(service,id,projectId){
   await service.rpc.request('thread/metadata/update',{threadId:id,projectId});
   const check=await service.read(id);
-  if(check.projectId!==projectId)throw Error('未能确认项目归属');
+  if(check.projectId!==projectId)throw Error('Could not verify the project assignment');
 }
 
 export async function inheritProject(service,child){
   const parent=await service.read(child.forkedFromId);
   if(child.projectId && parent.projectId && child.projectId!==parent.projectId)
-    throw Error('分支已有其他项目，已保留原归属');
+    throw Error('Branch already belongs to another project');
   const target=await destination(service,parent,child);
   if(target)await assign(service,child.id,target.projectId);
-  else if(!child.projectId && !service.demo)throw Error('项目归属不明确，未自动分配');
+  else if(!child.projectId && !service.demo)throw Error('Could not determine the project automatically');
 }
 
 async function candidate(service,id,visible){
@@ -83,7 +83,7 @@ async function candidate(service,id,visible){
   const parent=await service.read(child.forkedFromId);
   const target=await destination(service,parent,child);
   if(!target)return;
-  return {id,parentId:parent.id,name:child.name||'未命名分支',parentName:parent.name||'未命名会话',
+  return {id,parentId:parent.id,name:child.name||'Untitled branch',parentName:parent.name||'Untitled conversation',
     inferred:!parent.projectId,...target};
 }
 
@@ -104,8 +104,8 @@ export async function previewRepairs(service,threads){
 
 export async function applyRepairs(service,threads,token,ids){
   const plan=service.repairPlan;
-  if(!plan || plan.token!==token || Date.now()>plan.until)throw Error('请重新预览待修复的分支');
-  if(!Array.isArray(ids) || !ids.length || !ids.every(id=>plan.items.some(t=>t.id===id)))throw Error('请从预览中选择分支');
+  if(!plan || plan.token!==token || Date.now()>plan.until)throw Error('Preview the branches to repair again');
+  if(!Array.isArray(ids) || !ids.length || !ids.every(id=>plan.items.some(t=>t.id===id)))throw Error('Select branches from the preview');
   const chosen=plan.items.filter(t=>ids.includes(t.id));
   service.repairPlan=null;
   const visible=new Set(threads.map(t=>t.id));

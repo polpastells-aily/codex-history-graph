@@ -33,7 +33,7 @@ export async function readProjects(rpc) {
   const projects = [], seen = new Set();
   let cursor = null;
   do {
-    if (seen.has(cursor)) throw Error('项目列表分页异常');
+    if (seen.has(cursor)) throw Error('Project pagination failed');
     seen.add(cursor);
     const page = await rpc.request('project/list', {cursor, limit: 100}, 5000);
     projects.push(...page.data);

@@ -33,24 +33,24 @@ export class CodexRPC extends EventEmitter {
       for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
       this.pending.clear(); this.emit('disconnected', error.message);
     };
-    this.child.on('error', error => fail(new Error(`无法启动 Codex：${error.message}`)));
-    this.child.on('exit', code => fail(new Error(`Codex 连接已关闭 (${code})。${this.lastError.trim()}`)));
+    this.child.on('error', error => fail(new Error(`Could not start Codex. ${error.message}`)));
+    this.child.on('exit', code => fail(new Error(`Codex connection closed (${code}). ${this.lastError.trim()}`)));
     const info = await this.request('initialize', { clientInfo: { name: 'codex_history_graph', title: 'History Graph', version: '0.5.1' }, capabilities: { experimentalApi: true, requestAttestation: false } });
     this.write({ method: 'initialized' }); this.info = info; return info;
   }
   write(message) {
-    if (!this.child?.stdin.writable) throw new Error('Codex 尚未连接');
+    if (!this.child?.stdin.writable) throw new Error('Codex is disconnected');
     this.child.stdin.write(JSON.stringify(message) + '\n');
   }
   request(method, params = {}, timeout = 60000) {
     const id = ++this.serial;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`${method} 请求超时；操作可能仍在服务端执行，请刷新确认后再重试。`)); }, timeout);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`${method} timed out. The action may still be running. Refresh before retrying.`)); }, timeout);
       this.pending.set(id, { resolve, reject, timer });
       try { this.write({ id, method, params }); } catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
     });
   }
   respond(id, result) { this.write({ id, result }); }
-  reject(id, message = '当前 GUI 暂不支持此交互，请在 Codex 中继续。') { this.write({ id, error: { code: -32601, message } }); }
+  reject(id, message = 'Continue this interaction in Codex.') { this.write({ id, error: { code: -32601, message } }); }
   close() { this.child?.stdin.end(); this.child?.kill(); }
 }

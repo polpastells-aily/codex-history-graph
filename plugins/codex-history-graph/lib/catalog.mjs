@@ -23,7 +23,7 @@ export class Catalog {
     for(;;){
       for(const t of page.threads)ids.set(t.id,t);
       if(!page.nextCursor)break;
-      if(seen.has(page.nextCursor))throw Error('会话列表分页异常，请稍后刷新');
+      if(seen.has(page.nextCursor))throw Error('Conversation pagination failed. Try refreshing later.');
       seen.add(page.nextCursor);
       page=await this.service.list({cursor:page.nextCursor});
     }

@@ -1,4 +1,4 @@
-# Release checklist · 发布与复验
+# Release checklist
 
 This repository is a single-plugin marketplace. The plugin lives in `plugins/codex-history-graph`. Runtime files belong there. Tests, previews and docs live at the repository root. No build step generates a marketplace folder.
 
@@ -31,9 +31,3 @@ git archive --format=zip --prefix=codex-history-graph-0.5.1/ -o ../codex-history
 ```
 
 5. Try the published command with the actual repository owner in a separate profile. Make sure the user can open the graph and that the fallback skill works.
-
-## 中文说明
-
-验证脚本只测试已提交的 HEAD。它创建临时 Git 镜像和独立用户配置，验证安装后移走下载源码仍能工作。使用 `--swift` 还可在 macOS 检查悬浮窗编译与本机签名。使用 `--local` 可验证本地目录安装。脚本不会发布代码，也不依赖真实账户历史。
-
-发布时保留隐藏目录，确认许可证和署名，核对安装示例中的仓库地址。发布分支和对应版本标签后，使用真实 GitHub 地址复测。若修改了源码或文档，先重新验证新提交，再为该提交创建合适的发布标签。不要把用户数据、日志、Swift 缓存或本地编译的应用一起上传。

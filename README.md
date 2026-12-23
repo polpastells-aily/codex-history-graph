@@ -1,73 +1,74 @@
-# Codex History Graph · 对话图谱
+# Codex History Graph
 
-简体中文 · [English](README.en.md) · [安装与卸载](docs/installation.md) · [使用指南](docs/usage.md) · [隐私说明](docs/privacy.md) · [版本记录](CHANGELOG.md)
+[Installation](docs/installation.md) · [Controls](docs/usage.md) · [Privacy](docs/privacy.md) · [Changelog](CHANGELOG.md)
 
-在 Codex 聊天旁边查看对话脉络。每轮问答一个节点，找到想继续的那一轮，从这里分支，再回到 Codex 原生输入框追问。
+Find a past turn, fork the conversation there, and keep typing in Codex. History Graph puts a map of your local chats beside the native composer. Each node represents one question and its answer.
 
-![主界面示意图，笔记搜索的前缀匹配和模糊匹配分成两条路径](docs/images/main.png)
+*The images and animation use a fictional notes app. They illustrate the workflow. The previews use Catppuccin Latte. The live graph uses English and follows the system appearance with Catppuccin Latte and Mocha.*
 
-*图示和动图均使用虚构的笔记应用演示，实际界面随客户端版本和窗口宽度变化。*
+## Install
 
-## 安装
+Use macOS, Git, Node.js **24+**, and a signed-in Codex desktop app and CLI with plugin support. The floating window also requires the Xcode Command Line Tools. No npm install is required.
 
-准备 macOS、Git、Node.js **24 或更新版本**、已登录的 Codex 桌面端与支持插件命令的 Codex CLI。悬浮窗还需要 Xcode 命令行工具。无需安装 npm 依赖。
-
-在终端依次执行以下两条命令。
+Run these commands in Terminal.
 
 ```sh
 codex plugin marketplace add guozheng-git/codex-history-graph
 codex plugin add codex-history-graph@history-graph
 ```
 
-重启桌面端，在本地聊天输入 **“请用 $history-graph 在右侧打开对话图谱。”** 即使客户端没有显示 MCP 入口，也可通过技能打开。下载了 ZIP 的用户请看[本地安装方法](docs/installation.md#zip)。
+For an extracted ZIP or this checkout, follow the [local installation steps](docs/installation.md#zip). Restart the desktop app. In a local chat, ask **“Use $history-graph to open the floating conversation graph.”**
 
-想先用演示数据体验，可以在解压后的仓库根目录运行以下第一条命令，打开终端打印的完整本地链接。体验完后再运行第二条命令关闭演示服务。请勿分享链接。
+**Try sample data first** from the root of an unzipped release or a Git checkout. Open the full local link printed by the first command. Keep it private. Use the second command when finished.
 
 ```sh
 node plugins/codex-history-graph/launch.mjs --demo
 node plugins/codex-history-graph/launch.mjs --demo --stop
 ```
 
-## 钉住常用节点
+## Branch without losing your place
 
-右键问答节点选择 **钉在顶部**。钉住区跨会话显示，最多三行，超出后可以单独滚动。拖动调整顺序，悬停预览，单击回到原节点并请求打开对应的 Codex 会话。按 **P** 收起或展开，取消最后一个钉住节点后顶部不占空间。
+Press **G** to see sessions grouped by working directory. Click a session to explore its turns. Right-click a completed turn and choose **Fork here** (Fork here). Ask the follow-up in the new Codex chat. The first new turn replaces the pending marker.
 
-**收藏** 和 **钉住** 分开保存。原来的星标不会自动出现在顶部，取消钉住也会保留收藏。
+![Illustrated walkthrough of zooming out to all sessions, opening a chat, forking at the title index and asking about fuzzy matching](docs/images/walkthrough.gif)
 
-## 第一次分支
-
-按 **G** 查看所有会话。点击一个会话展开问答，右键点击已完成的节点，选择 **从这里分支**。在新会话的原生输入框中追问。空心的 **待追问** 节点可以重新打开已创建的分支，首次追问后会换成真实问答。切换同源分支时，其他路径仍然可见。
-
-**v0.5.0** 会核对父会话和继承轮次。若无法确认 Codex 是否已切换，请点击 **打开已有分支**。旧分支缺少项目时，右键空白处选择 **修复分支项目归属**，先查看清单，确认后才修改。
-
-在总览或任一会话中按 **⌘K**，可以跨会话查找右键重命名过的节点。选中结果会在图谱中定位到那一轮，并打开所属的活动会话。提问和回答摘要只在当前图谱内搜索。
-
-![动图演示从项目总览进入笔记搜索会话，在建立标题索引后分支，尝试模糊匹配](docs/images/walkthrough.gif)
-
-| 想做什么 | 如何操作 |
+| Action | Gesture |
 | --- | --- |
-| 切换总览和对话 | 按 G |
-| 缩放、平移、适应画布 | 滚轮或双指捏合、拖动、双击空白处 |
-| 打开节点所属的会话 | 单击问答节点 |
-| 查找该轮原文 | 右键复制定位片段，在聊天区按 ⌘F 粘贴 |
-| 搜索项目名、路径、会话名或自定义节点标题 | ⌘K 或 Ctrl+K |
-| 查看归档 | 右键空白处，选择“切换会话” |
-| 收藏、重命名、折叠、关联 | 右键问答节点 |
+| Show all sessions or return to a conversation | G |
+| Zoom, pan, fit | Pinch or Ctrl-scroll, drag or scroll, double-click empty space |
+| Open the containing chat | Click a turn |
+| Find the original question | Right-click → Copy search excerpt, then ⌘F in the chat |
+| Search projects, paths, chats and saved turn titles | ⌘K or Ctrl+K |
+| Browse archived chats | Right-click empty space → Switch conversation |
+| Manage labels, favorites and references | Right-click a turn |
 
-## 悬浮窗
+Search a custom turn title from any graph or the overview. Selecting a match focuses that turn in the graph and opens its active conversation. Question and answer excerpts are searchable only in the current graph.
 
-在画布空白处右键选择 **在悬浮窗打开**。首次启动会在本机编译。悬浮窗默认置顶，记住位置和大小。助手运行时，点击菜单栏图标即可显示或收起；快捷键注册成功后也可按 **⌥⌘G**。
+## Pin a turn
 
-![悬浮窗示意图，窄窗口用缩进表示分支](docs/images/floating.png)
+Right-click a turn and choose **Pin to top**. Pins stay at the top across chats, with up to three independently scrolling rows. Drag to reorder, hover to preview, or click to locate the turn and open its chat. Press **P** to hide or show the pins. No pins means no extra space. Pinning and favorites are independent.
 
-## 数据和限制
+## Conversation trees
 
-- 单击节点可以打开所属会话。精确定位仍需查找原文。图谱不能可靠感知你在原生侧栏里手动切换会话。
-- 分支、会话改名、归档和恢复会写入真实 Codex 历史。节点名称、收藏和虚线关联保存在本机。关联不会合并模型上下文。
-- 选回旧节点时，插件检查后续文件变更记录与可用指纹。缺少基线就提示无法确认，不做回退。
-- 总览覆盖本机当前账户可见的会话，按 Codex 项目名称分组。缺少项目 ID 时按最具体的项目根目录匹配，无法确定时按工作目录分组。已归档会话单独查看。详见[数据目录和隐私说明](docs/privacy.md)。
+Open any active branch to see the whole recognized tree. An empty fork is labeled **Awaiting follow-up** until its first new turn. If the desktop app does not confirm a switch, choose **Open branch** to reopen that chat. Right-click the canvas and select **Repair branch projects** to preview unassigned forks before confirming a project repair.
 
-## 开发
+## Keep the graph in view
+
+On macOS, while the History Graph service is running, an open graph follows newly detected forks. Detection checks the local conversation catalog every five seconds. Starting the plugin starts the service when Codex initializes its MCP connection. Opening History Graph also starts it.
+
+
+Drag the edges to resize the floating window. It remembers its size and position. To follow branched conversations selected in Codex, right-click the History Graph menu bar icon, choose **Follow Codex conversations**, and grant macOS Accessibility access. History Graph uses the conversation ID when available or an exact, unique window-title match. Use the menu bar icon or **⌥⌘G** to toggle it while the helper is running and the shortcut is available.
+
+![Illustration of a narrow floating conversation graph beside Codex](docs/images/floating.png)
+
+## What changes and what stays local
+
+- Click a node to open its conversation. Use Copy search excerpt to locate the exact message.
+- Forking, renaming a conversation and archiving affect real Codex history. Labels, favorites and dotted references are local. References never merge model context.
+- Choosing an older turn checks later file-change records and available file fingerprints. An unknown baseline stays unknown. The plugin never rolls files back.
+- Scope is the local Codex account and host. The overview uses Codex project names, matching older sessions to the most specific project root and falling back to the working directory. The [privacy notes](docs/privacy.md) explain the listener, storage, scan limits and cleanup.
+
+## Development
 
 ```sh
 node --test test/*.test.mjs
@@ -75,6 +76,6 @@ node scripts/verify-tree.mjs
 node scripts/verify-install.mjs
 ```
 
-安装验证使用临时用户目录和本地 Git 镜像。详见[发布与复验](docs/releasing.md)。
+The installation check requires Git, the Codex CLI, a committed checkout and loopback access. It creates a disposable user profile and a local Git mirror. See [release verification](docs/releasing.md) for the macOS build and ZIP checks.
 
-独立社区项目，采用 [MIT 协议](LICENSE)。
+Independent community project. [MIT license](LICENSE).

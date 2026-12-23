@@ -31,12 +31,12 @@ export class Pinboard {
       this.store.set('pinsHidden',input.hidden);
       return;
     }
-    if(!active.has(owner) || !id.startsWith(owner+':'))throw Error('仅支持当前账户的活动会话');
+    if(!active.has(owner) || !id.startsWith(owner+':'))throw Error('Only active conversations from this account are supported');
     if(op==='add'){
       await this.collect(active.get(owner),new Set([id]));
       if(!this.cache.get(id)?.node){
         this.cache.delete(id);
-        throw Error('找不到这轮问答');
+        throw Error('Turn missing');
       }
     }
     // Re-read after any await so two panels cannot overwrite each other's adds.
@@ -50,10 +50,10 @@ export class Pinboard {
       this.cache.delete(id);
     }else if(op==='move'){
       const dest=ids.indexOf(target);
-      if(index<0 || dest<0 || !active.has(target.split(':')[0]))throw Error('钉住的节点已变化，请刷新');
+      if(index<0 || dest<0 || !active.has(target.split(':')[0]))throw Error('Pinned turns changed. Refresh the graph.');
       ids.splice(index,1);
       ids.splice(dest,0,id);
-    }else throw Error('钉住操作无效');
+    }else throw Error('Invalid pin action');
     this.store.set('pins',ids);
   }
 

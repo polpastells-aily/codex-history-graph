@@ -18,7 +18,7 @@ export class GraphService {
       if (archived) this.archived.add(thread.id);
       else this.archived.delete(thread.id);
     }
-    return { threads: result.data.map(t => ({ id: t.id, name: t.name || t.preview?.slice(0, 80) || '未命名会话', cwd: t.cwd, createdAt: t.createdAt, projectId: t.projectId, updatedAt: t.updatedAt, status: t.status, forkedFromId: t.forkedFromId, archived })), nextCursor: result.nextCursor, demo: this.demo, connected: true };
+    return { threads: result.data.map(t => ({ id: t.id, name: t.name || t.preview?.slice(0, 80) || 'Untitled conversation', cwd: t.cwd, createdAt: t.createdAt, projectId: t.projectId, updatedAt: t.updatedAt, status: t.status, forkedFromId: t.forkedFromId, archived })), nextCursor: result.nextCursor, demo: this.demo, connected: true };
   }
   async searchable(page, force = false) {
     // Keep project lookups out of the polling loop and read local edits after
@@ -42,7 +42,7 @@ export class GraphService {
   }
   async read(threadId) {
     await this.rpc.connect(); const { thread } = await this.rpc.request('thread/read', { threadId, includeTurns:false });
-    if (thread.id!==threadId) throw Error('会话标识不匹配');
+    if (thread.id!==threadId) throw Error('Conversation ID mismatch');
     this.parents.set(thread.id, thread.forkedFromId || null);
     this.known.set(thread.id, thread); return thread;
   }
@@ -52,7 +52,7 @@ export class GraphService {
       const result = await this.rpc.request('thread/turns/list', { threadId, cursor, limit: 100, sortDirection: 'asc', itemsView });
       turns.push(...result.data); cursor = result.nextCursor; if (!cursor) return turns;
     }
-    throw new Error('该会话超过 4000 轮，MVP 暂不加载；请选择较短的会话。');
+    throw new Error('This conversation exceeds 4,000 turns. Choose a shorter conversation.');
   }
   branches() { return this.store.list('branch:').map(row => row.value).filter(b=>b.verified!==false); }
   async graph(threadId,active,incremental=false) {
@@ -70,7 +70,7 @@ export class GraphService {
         if(stable)nextCache.set(t.id,{updatedAt:t.updatedAt,turns});
       }catch(error){
         if(t.id===threadId)throw error;
-        warnings.push('部分分支未能加载，请刷新图谱');
+        warnings.push('Some branches could not load. Refresh the graph.');
       }
     });
     this.summaries=nextCache;
@@ -80,7 +80,7 @@ export class GraphService {
     const labels = this.store.get('labels', {});
     for (const node of graph.nodes) node.label = labels[node.id] || '';
     return { ...graph, rootId:threads[0].id, selectedThreadId: threadId, threads: threads.map(t => ({
-      id: t.id, name: t.name || t.preview?.slice(0, 60) || '未命名会话', archived: this.archived.has(t.id)
+      id: t.id, name: t.name || t.preview?.slice(0, 60) || 'Untitled conversation', archived: this.archived.has(t.id)
     })) };
   }
   label(id, label) {
@@ -99,20 +99,20 @@ export class GraphService {
   }
   async consistency(threadId, turnId) {
     const thread = await this.read(threadId); const turns = await this.turns(threadId);
-    if (this.demo) return { status: 'unknown', laterTurns: Math.max(0, turns.length - turns.findIndex(t => t.id === turnId) - 1), recordedChanges: [{ path: 'src/history.js' }], changes: [], baselineKind: 'none', message: '演示检查：此节点之后存在文件变更记录。真实模式会检查当前工作目录。', cwd: thread.cwd, checkedAt: Date.now() };
+    if (this.demo) return { status: 'unknown', laterTurns: Math.max(0, turns.length - turns.findIndex(t => t.id === turnId) - 1), recordedChanges: [{ path: 'src/history.js' }], changes: [], baselineKind: 'none', message: 'Demo check found a file-change record after this turn. Live mode checks the working directory.', cwd: thread.cwd, checkedAt: Date.now() };
     return checkConsistency({ thread, turns, turnId, store: this.store });
   }
   async withLock(threadId, fn) {
-    if (this.locks.has(threadId)) throw new Error('该会话的操作正在进行，请稍候。');
+    if (this.locks.has(threadId)) throw new Error('An action is already running for this conversation.');
     this.locks.add(threadId); try { return await fn(); } finally { this.locks.delete(threadId); }
   }
   async fork({ threadId, turnId, name, requestId }) {
-    if (!requestId || typeof requestId !== 'string' || requestId.length > 100) throw new Error('缺少有效操作标识');
+    if (!requestId || typeof requestId !== 'string' || requestId.length > 100) throw new Error('A valid request ID is required');
     return this.withLock(threadId, async () => {
       const saved = this.store.get(`operation:${requestId}`); if (saved) return saved;
       await this.rpc.connect();
       const turns = await this.turns(threadId, 'summary'); const turn = turns.find(t => t.id === turnId);
-      if (!turn || turn.status !== 'completed') throw new Error('只能从已完成的轮次创建分支。');
+      if (!turn || turn.status !== 'completed') throw new Error('Only completed turns can be forked.');
 
       const result = await this.rpc.request('thread/fork', { threadId, lastTurnId: turnId, excludeTurns: true });
       const child = result.thread; this.known.set(child.id, child);
@@ -130,15 +130,15 @@ export class GraphService {
       } catch(error){warnings.push(error.message)}
       response.verified=branch.verified;
       try {
-        await this.rpc.request('thread/name/set', { threadId: child.id, name: name?.trim() || `分支 · ${publicTurn(turn).user.slice(0, 32) || '历史节点'}` });
-      } catch(error){warnings.push('改名失败')}
-      if(warnings.length)response.warning='分支已创建，'+warnings.join('，');
+        await this.rpc.request('thread/name/set', { threadId: child.id, name: name?.trim() || `Branch · ${publicTurn(turn).user.slice(0, 32) || 'Past turn'}` });
+      } catch(error){warnings.push('Could not rename branch')}
+      if(warnings.length)response.warning='Branch created. '+warnings.join('. ');
       this.store.set(`operation:${requestId}`, response); return response;
     });
   }
   async retryCheck(id) {
     const branch=this.store.get('branch:'+id);
-    if(!branch || branch.verified!==false)throw Error('没有待核验的分支');
+    if(!branch || branch.verified!==false)throw Error('No branch needs verification');
     const child=await verifyFork(this,branch);
     this.store.set('branch:'+id,{...branch,verified:true});
     const result={threadId:id,verified:true};

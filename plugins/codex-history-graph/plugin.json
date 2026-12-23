@@ -2,12 +2,12 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-history-graph",
   "version": "0.5.1",
-  "description": "在 Codex 侧栏或 macOS 悬浮窗中浏览全部本机会话，按轮次导航、分支和检查文件变化。",
+  "description": "Browse local conversations, navigate turns, fork, and inspect file changes in Codex or a floating macOS window.",
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "History Graph · 对话图谱",
-        "shortDescription": "查看全部会话，展开分支并跳回 Codex。",
+        "displayName": "History Graph",
+        "shortDescription": "Browse conversations and branches, then jump back into Codex.",
         "category": "Productivity"
       }
     }

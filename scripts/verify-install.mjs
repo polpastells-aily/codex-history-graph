@@ -44,14 +44,10 @@ async function testMCP(installed){
   }
   assert.equal((await call('initialize',{protocolVersion:'2025-11-25'})).serverInfo.version,version);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-  const {tools}=await call('tools/list');
-  const page=await call('resources/read',{uri:tools[0]._meta.ui.resourceUri});
-  assert.ok(page.contents[0].text.includes('window.graphBridge'));
-  const result=await call('tools/call',{name:'graph_read',arguments:{action:'catalog',params:{}}});
-  assert.equal(result._meta.value.threads.length,0,'The fresh profile should have no real conversations');
-  assert.equal(result._meta.value.demo,false);
+  assert.deepEqual(await call('tools/list'), {tools:[]});
+  assert.deepEqual(await call('resources/list'), {resources:[]});
   child.stdin.end();
-  step('Installed MCP resource + real Codex app-server in an empty account directory');
+  step('Installed MCP startup exposes no docked graph');
 }
 try {
   await mkdir(codexHome,{recursive:true});

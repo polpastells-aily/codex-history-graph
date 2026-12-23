@@ -4,16 +4,16 @@ const turn = (id, q, a, extra = []) => ({ id, status: 'completed', items: [user(
 
 export class DemoRPC {
   constructor() {
-    this.listeners = {}; this.info = { userAgent: '演示数据 · 不连接 Codex' };
+    this.listeners = {}; this.info = { userAgent: 'Sample data · Disconnected from Codex' };
     this.threads = [
-      { id: 'demo-main', name: '为历史对话画一张地图', preview: 'DAG 对话图谱', cwd: '/demo/project', updatedAt: 1796950900, status: { type: 'idle' }, forkedFromId: null },
-      { id: 'demo-branch', name: '分支 · 更轻量的 GUI', preview: '简化界面', cwd: '/demo/project', updatedAt: 1796951000, status: { type: 'idle' }, forkedFromId: 'demo-main' }
+      { id: 'demo-main', name: 'Map conversation history', preview: 'Conversation DAG', cwd: '/demo/project', updatedAt: 1796950900, status: { type: 'idle' }, forkedFromId: null },
+      { id: 'demo-branch', name: 'Branch · A lighter interface', preview: 'Simplify the interface', cwd: '/demo/project', updatedAt: 1796951000, status: { type: 'idle' }, forkedFromId: 'demo-main' }
     ];
-    const a = turn('turn-1', '能把 Codex 的聊天历史做成图吗？', '可以。每轮问答是一个节点，沿时间连线，从任意已完成节点继续分支。');
-    const b = turn('turn-2', '默认只支持 DAG，文件不用做版本回退。', '保留有向无环图。选回旧节点时，对比后续文件变更记录和当前文件指纹。');
+    const a = turn('turn-1', 'Can you make a graph of Codex chat history?', 'Each turn is a node linked in chronological order. Fork from any completed turn.');
+    const b = turn('turn-2', 'Use a DAG and keep file versions as they are.', 'Keep a directed acyclic graph. When revisiting a turn, compare later file-change records and current fingerprints.');
     this.histories = new Map([
-      ['demo-main', [a, b, turn('turn-3', '实现历史管理。', '加入重命名、归档和节点收藏。', [{ type: 'fileChange', status: 'completed', changes: [{ path: 'src/history.js', kind: { type: 'update' } }] }]), turn('turn-4', '怎么避免图越来越乱？', '每次聚焦一个会话家族，并提供缩放与折叠。')]],
-      ['demo-branch', [a, b, turn('turn-5', '界面还能再简单点吗？', '只保留节点和连线，右键展开分支、收藏与归档。')]]
+      ['demo-main', [a, b, turn('turn-3', 'Add history management.', 'Add conversation renaming, archiving, and turn favorites.', [{ type: 'fileChange', status: 'completed', changes: [{ path: 'src/history.js', kind: { type: 'update' } }] }]), turn('turn-4', 'How can we keep the graph readable?', 'Focus on one conversation tree at a time. Support zooming and collapsing branches.')]],
+      ['demo-branch', [a, b, turn('turn-5', 'Can we simplify the interface further?', 'Show nodes and edges. Put branch, favorite, and archive actions in the context menu.')]]
     ]);
   }
   on(event, fn) { (this.listeners[event] ||= []).push(fn); }
@@ -22,18 +22,18 @@ export class DemoRPC {
   async request(method, params = {}) {
     const thread = this.threads.find(t => t.id === params.threadId);
     if (method === 'thread/list') return { data: this.threads.filter(t => !!t.archived === !!params.archived), nextCursor: null };
-    if (method === 'thread/read') { if (!thread) throw new Error('会话不存在'); return { thread }; }
+    if (method === 'thread/read') { if (!thread) throw new Error('Conversation missing'); return { thread }; }
     if (method === 'thread/turns/list') return { data: this.histories.get(params.threadId) || [], nextCursor: null };
     if (method === 'thread/fork') {
       const source = this.histories.get(params.threadId); const index = source.findIndex(t => t.id === params.lastTurnId);
-      if (index < 0) throw new Error('分叉节点不存在');
-      const child = { ...thread, id: `demo-${crypto.randomUUID()}`, name: '新分支', forkedFromId: thread.id };
+      if (index < 0) throw new Error('Fork point missing');
+      const child = { ...thread, id: `demo-${crypto.randomUUID()}`, name: 'New branch', forkedFromId: thread.id };
       this.threads.push(child); this.histories.set(child.id, source.slice(0, index + 1)); return { thread: child };
     }
     if (method === 'thread/metadata/update') { thread.projectId=params.projectId;return {thread}; }
     if (method === 'thread/name/set') { thread.name = params.name; return {}; }
     if (method === 'thread/archive' || method === 'thread/unarchive') { thread.archived = method === 'thread/archive'; return {}; }
-    throw new Error(`演示模式不支持 ${method}`);
+    throw new Error(`Demo mode does not support ${method}`);
   }
   close() {}
 }
