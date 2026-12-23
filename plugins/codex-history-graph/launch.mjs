@@ -123,7 +123,7 @@ async function installAutostart() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>${agentLabel}</string>
-<key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>${xml(launcher)}</string><string>--watch</string></array>
+<key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>${xml(launcher)}</string><string>--watch</string><string>--panel</string></array>
 <key>EnvironmentVariables</key><dict>${environment}</dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>StandardOutPath</key><string>${xml(join(data, 'autostart.log'))}</string>
@@ -148,9 +148,15 @@ async function removeAutostart() {
 
 async function watch() {
   if (demo) throw Error('Automatic startup is unavailable in demo mode.');
+  let panelStarted = false;
   for (;;) {
     try {
-      await ensureLive(false, true);
+      const live = await ensureLive(false, true);
+      if (live && args.includes('--panel') && !panelStarted) {
+        const { presentPanel } = await import('./lib/panel.mjs');
+        await presentPanel(data, {});
+        panelStarted = true;
+      }
     } catch (error) {
       console.error('History Graph automatic startup:', error.message);
     }
